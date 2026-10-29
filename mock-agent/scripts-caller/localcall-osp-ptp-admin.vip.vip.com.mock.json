@@ -1,0 +1,13 @@
+{
+  "id": "localcall-osp-ptp-admin-vip-vip-com",
+  "kind": "forward",
+  "domain": "osp-ptp-admin.vip.vip.com",
+  "forward": {
+    "host": "127.0.0.1",
+    "port": 18900,
+    "timeoutMs": 10000,
+    "onError": "fallback"
+  },
+  "enabled": true,
+  "priority": 100
+}

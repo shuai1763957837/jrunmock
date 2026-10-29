@@ -1,0 +1,42 @@
+{
+  "name": "jmock",
+  "version": "0.1.0",
+  "description": "Agent-friendly JVM mock CLI: local mock-agent rules, JDWP remote-mock/remote-watch, Chinese web console",
+  "license": "MIT",
+  "type": "commonjs",
+  "bin": {
+    "jm": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "dist/web",
+    "mock-agent/target/jmock-agent.jar",
+    "README.md"
+  ],
+  "keywords": [
+    "jvm",
+    "java",
+    "cli",
+    "mock",
+    "jdwp",
+    "byte-buddy"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "npm run build:mock-agent && tsup src/cli.ts --format cjs --target node20 --out-dir dist --clean && node scripts/copy-web-assets.cjs",
+    "build:mock-agent": "mvn -q -f mock-agent/pom.xml package",
+    "prepare": "npm run build",
+    "prepack": "npm run build",
+    "test": "vitest run",
+    "ci": "npm run build && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "tsup": "^8.3.5",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.1"
+  }
+}

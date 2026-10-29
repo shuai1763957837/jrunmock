@@ -1,0 +1,10 @@
+[
+  {
+    "id": "void-record",
+    "className": "VoidMockDemo",
+    "method": "record",
+    "parameterTypes": ["java.lang.String"],
+    "returns": null,
+    "maxHits": 3
+  }
+]

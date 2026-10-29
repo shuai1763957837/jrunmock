@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.tgz
+logs/
+coverage/
+mock-agent/target/
+.tmp-*
+
+# added for split
+.gradle/
+.idea/
+.intellijPlatform/
+.kotlin/
+build/

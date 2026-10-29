@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>JMock Mock 管理台</title>
+    <link rel="stylesheet" href="./style.css">
+  </head>
+  <body>
+    <div class="shell">
+      <header class="topbar" aria-label="管理台状态">
+        <div class="brand">
+          <span class="prompt" aria-hidden="true">jm&gt;</span>
+          <h1>Mock 管理台</h1>
+        </div>
+        <div class="status-line">
+          <span id="apiState" class="pill">接口空闲</span>
+          <button id="refreshAll" class="btn" type="button">全部刷新</button>
+        </div>
+      </header>
+
+      <nav class="tab-bar" aria-label="功能切换">
+        <button id="tabMock" class="tab active" type="button">Mock 控制</button>
+        <button id="tabRemote" class="tab" type="button">远程连接</button>
+      </nav>
+
+      <!-- Tab 1: Mock 控制 -->
+      <div id="mockTab" class="tab-content active">
+        <section class="guide-strip" aria-label="使用方式">
+          <strong>使用方式</strong>
+          <span>1. 扫描并选择 JVM 进程。</span>
+          <span>2. 填写脚本目录后点击「挂载」。</span>
+          <span>3. 在脚本编辑器新建或保存 .mock.json，保存即自动重载。</span>
+          <span>4. 在运行概览查看规则命中与最近调用样本。</span>
+        </section>
+
+        <main class="console-grid">
+          <section class="panel targets-panel" aria-labelledby="targetsTitle">
+            <div class="panel-head">
+              <div>
+                <p class="kicker">进程目标</p>
+                <h2 id="targetsTitle">JVM 进程</h2>
+                <p class="hint">先扫描目标进程，选择需要挂载 mock-agent 的 JVM。</p>
+              </div>
+              <button id="refreshTargets" class="btn compact" type="button">扫描</button>
+            </div>
+            <div class="field-row">
+              <label for="scriptDir">脚本目录</label>
+              <input id="scriptDir" type="text" autocomplete="off" placeholder="例如 D:\jm\mock-scripts 或 /opt/jm-mock/scripts">
+            </div>
+            <div id="targetList" class="list" aria-live="polite"></div>
+          </section>
+
+          <section class="panel overview-panel" aria-labelledby="overviewTitle">
+            <div class="panel-head">
+              <div>
+                <p class="kicker">当前目标</p>
+                <h2 id="overviewTitle">运行概览</h2>
+                <p class="hint">查看选中进程的健康状态、规则列表和命中统计。</p>
+              </div>
+              <div class="actions">
+                <button id="attachTarget" class="btn compact" type="button">挂载</button>
+                <button id="reloadTarget" class="btn compact" type="button">重载</button>
+                <button id="resetTarget" class="btn danger compact" type="button">重置</button>
+              </div>
+            </div>
+            <div id="targetSummary" class="summary-grid"></div>
+            <div class="rules-section">
+              <div class="section-label">规则与命中</div>
+              <div id="ruleList" class="table-list" aria-live="polite"></div>
+            </div>
+          </section>
+
+          <section class="panel scripts-panel" aria-labelledby="scriptsTitle">
+            <div class="panel-head">
+              <div>
+                <p class="kicker">本地脚本</p>
+                <h2 id="scriptsTitle">Mock 脚本</h2>
+                <p class="hint">列出当前挂载目标脚本目录下的 .mock.json，点击载入右侧编辑器。</p>
+              </div>
+              <div class="actions">
+                <button id="newScript" class="btn compact" type="button">新建</button>
+                <button id="refreshScripts" class="btn compact" type="button">列表</button>
+              </div>
+            </div>
+            <div id="scriptDirLabel" class="dir-label" aria-live="polite"></div>
+            <div id="scriptList" class="list" aria-live="polite"></div>
+          </section>
+
+          <section class="panel editor-panel" aria-labelledby="editorTitle">
+            <div class="panel-head">
+              <div>
+                <p class="kicker">规则编辑</p>
+                <h2 id="editorTitle">脚本编辑器</h2>
+                <p class="hint">编辑当前挂载目录的脚本；保存校验通过后自动重载并刷新运行概览。</p>
+              </div>
+              <div class="actions">
+                <button id="saveScript" class="btn compact" type="button">保存</button>
+                <button id="deleteScript" class="btn danger compact" type="button">删除</button>
+              </div>
+            </div>
+            <label class="sr-only" for="scriptPath">脚本文件名</label>
+            <input id="scriptPath" class="path-input" type="text" autocomplete="off" placeholder="例如 pricing.mock.json">
+            <label class="sr-only" for="scriptEditor">脚本内容</label>
+            <textarea id="scriptEditor" spellcheck="false" placeholder="[ ]"></textarea>
+            <div id="validationBox" class="validation" aria-live="polite"></div>
+          </section>
+        </main>
+      </div>
+
+      <!-- Tab 2: 远程连接 -->
+      <div id="remoteTab" class="tab-content">
+        <section class="panel connect-panel">
+          <div class="panel-head">
+            <div>
+              <p class="kicker">JDWP 连接</p>
+              <h2>远程连接配置</h2>
+              <p class="hint">填写远程 JVM 的 JDWP 调试端口地址，选择或编写 .mock.json 脚本后执行远程 mock。</p>
+            </div>
+          </div>
+          <div class="connect-form">
+            <div class="connect-fields">
+              <div class="field-row"><label for="remoteHost">远程地址</label><input id="remoteHost" type="text" autocomplete="off" placeholder="10.96.128.33"></div>
+              <div class="field-row"><label for="remotePort">端口</label><input id="remotePort" type="number" autocomplete="off" placeholder="10188" min="1"></div>
+              <div class="field-row"><label for="remoteTtl">TTL(秒)</label><input id="remoteTtl" type="number" value="300" min="1"></div>
+              <div class="field-row"><label for="remoteMaxHits">最大命中</label><input id="remoteMaxHits" type="number" value="1" min="1"></div>
+            </div>
+            <div class="connect-actions">
+              <button id="executeRemoteMock" class="btn compact accent" type="button">执行远程 Mock</button>
+              <button id="cancelRemoteJob" class="btn compact danger" type="button" disabled>取消任务</button>
+            </div>
+            <div id="remoteJobStatus" class="job-status" aria-live="polite">暂无运行中任务。</div>
+          </div>
+        </section>
+
+        <div class="remote-grid">
+          <section class="panel remote-editor-panel">
+            <div class="panel-head">
+              <div>
+                <p class="kicker">远程脚本</p>
+                <h2>Mock 脚本编辑器</h2>
+                <p class="hint">编写或粘贴 .mock.json 规则内容，校验通过后点击上方「执行远程 Mock」。</p>
+              </div>
+            </div>
+            <label class="sr-only" for="remoteScriptPath">脚本文件名</label>
+            <input id="remoteScriptPath" class="path-input" type="text" autocomplete="off" placeholder="例如 pricing.mock.json">
+            <label class="sr-only" for="remoteScriptEditor">脚本内容</label>
+            <textarea id="remoteScriptEditor" spellcheck="false" placeholder='[\n  {\n    "id": "sample-rule",\n    "className": "com.example.Service",\n    "method": "methodName",\n    "parameterTypes": [],\n    "returns": "mock-value",\n    "enabled": true\n  }\n]'></textarea>
+            <div id="remoteValidationBox" class="validation" aria-live="polite">编辑后点击「执行远程 Mock」会自动校验规则。</div>
+          </section>
+
+          <section class="panel remote-status-panel">
+            <div class="panel-head">
+              <div>
+                <p class="kicker">会话管理</p>
+                <h2>任务状态 &amp; 会话历史</h2>
+                <p class="hint">查看当前任务执行状态和历史会话快照。</p>
+              </div>
+              <button id="refreshRemoteSessions" class="btn compact" type="button">刷新</button>
+            </div>
+            <div class="section-label">会话历史</div>
+            <div class="session-layout">
+              <div id="remoteSessionList" class="list" aria-live="polite"></div>
+              <pre id="remoteSessionDetail" class="detail-box" tabindex="0">选择会话查看详情。</pre>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    </div>
+    <script src="./app.js"></script>
+  </body>
+</html>

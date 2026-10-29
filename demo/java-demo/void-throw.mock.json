@@ -1,0 +1,13 @@
+[
+  {
+    "id": "void-throw",
+    "className": "VoidMockDemo",
+    "method": "record",
+    "parameterTypes": ["java.lang.String"],
+    "throws": {
+      "className": "java.lang.RuntimeException",
+      "message": "void-mock-throws-test"
+    },
+    "maxHits": 2
+  }
+]

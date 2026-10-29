@@ -1,0 +1,18 @@
+[
+  {
+    "id": "mock-say-hello",
+    "className": "HelloServiceImpl",
+    "method": "sayHello",
+    "parameterTypes": ["java.lang.String"],
+    "returns": "mocked-hello",
+    "enabled": true
+  },
+  {
+    "id": "mock-is-enabled",
+    "className": "HelloServiceImpl",
+    "method": "isEnabled",
+    "parameterTypes": [],
+    "returns": false,
+    "enabled": true
+  }
+]

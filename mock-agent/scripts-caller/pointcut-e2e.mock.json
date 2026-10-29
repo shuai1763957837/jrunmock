@@ -1,0 +1,12 @@
+[
+  {
+    "id": "mock-categoryService-isCategoryPathMapInitialized",
+    "kind": "mock",
+    "className": "com.vip.ptp.admin.service.CategoryService",
+    "method": "isCategoryPathMapInitialized",
+    "parameterTypes": [],
+    "returns": false,
+    "enabled": false,
+    "priority": 200
+  }
+]
