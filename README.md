@@ -1,6 +1,6 @@
 # jrunmock
 
-面向 agent、脚本和人工调试的运行态 JVM mock 工具。命令是 `jrunmock`，提供本地 mock-agent 规则注入、JDWP remote-mock/remote-watch、通用本地调用转发（localcall）和中文 Web 管理台，适合把 mock 调试接入自动化流程。中间件特定的转发通过插件扩展，见 `docs/plugins.md`。本仓库以 Apache-2.0 授权。
+面向 agent、脚本和人工调试的运行态 JVM mock 工具。命令是 `jrunmock`，提供本地 mock-agent 规则注入、JDWP remote-mock/remote-watch、通用本地调用转发（localcall）和中文 Web 管理台，适合把 mock 调试接入自动化流程。中间件特定的转发通过插件扩展，见 `docs/plugins.md`。本仓库以 MIT 授权。
 
 ## 能力边界
 

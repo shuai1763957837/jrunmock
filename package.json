@@ -2,7 +2,7 @@
   "name": "jrunmock",
   "version": "0.1.0",
   "description": "Runtime JVM mock CLI and javaagent: rules, lifecycle, generic peer forward, and a plugin SPI",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "type": "commonjs",
   "bin": {
     "jrunmock": "dist/cli.js"
