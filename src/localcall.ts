@@ -19,7 +19,17 @@ const LOCALCALL_OPTIONS = {
   "from-pid": { type: "string" },
   "to-pid": { type: "string" },
   port: { type: "string" },
+  "class-name": { type: "string" },
+  method: { type: "string" },
+  "parameter-types": { type: "string" },
+  project: { type: "string" },
 } as const;
+
+export type LocalcallIntercept = {
+  className: string;
+  method: string;
+  parameterTypes?: string[];
+};
 
 const SPRING_CAPTURE_POLL_INTERVAL_MS = 200;
 
@@ -33,7 +43,14 @@ function stateDir(): string {
   return settings.resolveStateDir();
 }
 
-function localcallScriptDir(pid: number): string {
+function projectScriptDir(project: string): string {
+  return join(stateDir(), "projects", project);
+}
+
+function localcallScriptDir(pid: number, project?: string): string {
+  if (project && project.trim()) {
+    return projectScriptDir(project.trim());
+  }
   return join(stateDir(), "mock-scripts", `pid-${pid}`);
 }
 
@@ -144,15 +161,9 @@ function generateForwardRule(domain: string, host: string, port: number): Record
   };
 }
 
-function generateSaturnForwardRule(channel: string, jobClass: string, jobName: string, host: string, port: number): Record<string, unknown> {
+function generateSaturnForwardRule(channel: string, jobClass: string, jobName: string, host: string, port: number, intercept: LocalcallIntercept, jobParameter?: string): Record<string, unknown> {
   const channelSlug = channel.replace(/\./g, "-");
-  return {
-    id: `vms-saturn-channel-${channelSlug}`,
-    className: "com.vip.ptp.vms.TagProductImportProducer",
-    method: "publish",
-    parameterTypes: ["com.vip.ptp.vms.type.TagProductImportMessage"],
-    when: "",
-    forward: {
+  const forward: Record<string, unknown> = {
       mode: "saturn-direct",
       host,
       port,
@@ -161,10 +172,36 @@ function generateSaturnForwardRule(channel: string, jobClass: string, jobName: s
       channel: "bean",
       jobClass,
       jobName,
-    },
+  };
+  if (jobParameter != null && jobParameter !== "") {
+    forward.jobParameter = jobParameter;
+  }
+  const rule: Record<string, unknown> = {
+    id: `vms-saturn-channel-${channelSlug}`,
+    className: intercept.className,
+    method: intercept.method,
+    when: "",
+    forward,
     enabled: true,
     priority: 100,
   };
+  if (intercept.parameterTypes && intercept.parameterTypes.length > 0) {
+    rule.parameterTypes = intercept.parameterTypes;
+  }
+  return rule;
+}
+
+function parseIntercept(values: { "class-name"?: string; method?: string; "parameter-types"?: string }): LocalcallIntercept {
+  const className = (values["class-name"] ?? "").trim();
+  const method = (values.method ?? "").trim();
+  if (!className || !method) {
+    throw new Error("--class-name and --method are required for channel mode (the caller intercept point)");
+  }
+  const rawTypes = values["parameter-types"];
+  const parameterTypes = rawTypes
+    ? rawTypes.split(",").map((item) => item.trim()).filter((item) => item.length > 0)
+    : undefined;
+  return { className, method, parameterTypes };
 }
 
 async function handleLocalcallEnable(
@@ -172,9 +209,10 @@ async function handleLocalcallEnable(
   callerPid: number,
   providerPid: number,
   providerPort: number | undefined,
+  project?: string,
 ): Promise<CommandResult> {
   // 1. Attach mock-agent to provider
-  const providerScriptDir = localcallScriptDir(providerPid);
+  const providerScriptDir = localcallScriptDir(providerPid, project);
   await attachMockAgent({
     pid: providerPid,
     scriptDir: providerScriptDir,
@@ -192,7 +230,7 @@ async function handleLocalcallEnable(
   await waitForSpringContext(providerPid);
 
   // 3. Attach mock-agent to caller
-  const callerScriptDir = localcallScriptDir(callerPid);
+  const callerScriptDir = localcallScriptDir(callerPid, project);
   if (!existsSync(callerScriptDir)) {
     mkdirSync(callerScriptDir, { recursive: true });
   }
@@ -263,11 +301,46 @@ async function runSaturnFlow(channel: string): Promise<{ domain: string; jobClas
   });
 }
 
+
+async function fetchSaturnJobConfig(jobName: string, namespace = "vip.job.psp"): Promise<{ jobParameter?: string; jobClass?: string; jobName?: string; raw?: Record<string, unknown> }> {
+  return await new Promise((resolve, reject) => {
+    nodeExecFile(
+      "cur",
+      ["stagingSaturn_getJobConfig", `jobName=${jobName}`, `namespace=${namespace}`],
+      { encoding: "utf8", shell: true, windowsHide: true, timeout: 60000 },
+      (error, stdout, stderr) => {
+        if (error) {
+          reject(new Error(`cur stagingSaturn_getJobConfig failed for jobName=${jobName}: ${error.message}\n${stderr || stdout || ""}`));
+          return;
+        }
+        try {
+          const parsed = JSON.parse(String(stdout ?? ""));
+          const obj = (parsed && typeof parsed === "object" ? (parsed as any).obj : null) as Record<string, unknown> | null;
+          if (!obj || typeof obj !== "object") {
+            reject(new Error(`cur stagingSaturn_getJobConfig returned unexpected payload: ${String(stdout ?? "").slice(0, 300)}`));
+            return;
+          }
+          resolve({
+            jobParameter: typeof obj.jobParameter === "string" ? obj.jobParameter : undefined,
+            jobClass: typeof obj.jobClass === "string" ? obj.jobClass : undefined,
+            jobName: typeof obj.jobName === "string" ? obj.jobName : undefined,
+            raw: obj,
+          });
+        } catch (parseError) {
+          reject(new Error(`Failed to parse cur stagingSaturn_getJobConfig output: ${String(stdout ?? "").slice(0, 200)}\n${parseError}`));
+        }
+      },
+    );
+  });
+}
+
 async function handleLocalcallEnableSaturn(
   channel: string,
   callerPid: number,
   toPid: number | undefined,
   providerPort: number | undefined,
+  intercept: LocalcallIntercept,
+  project?: string,
 ): Promise<CommandResult> {
   if (!toPid) {
     throw new Error("--to-pid is required for channel mode (the Saturn job provider JVM)");
@@ -277,10 +350,15 @@ async function handleLocalcallEnableSaturn(
   const flowResult = await runSaturnFlow(channel);
   const { jobClass, jobName } = flowResult;
 
+  // 1b. Pull Saturn job settings (jobParameter etc.) via cur stagingSaturn_getJobConfig
+  // Auth failure must surface — do not silently enable with a null/empty jobParameter.
+  const cfg = await fetchSaturnJobConfig(jobName || jobClass);
+  const jobParameter = cfg.jobParameter;
+
   const providerPid = toPid;
 
   // 2. Attach mock-agent to provider
-  const providerScriptDir = localcallScriptDir(providerPid);
+  const providerScriptDir = localcallScriptDir(providerPid, project);
   await attachMockAgent({
     pid: providerPid,
     scriptDir: providerScriptDir,
@@ -298,7 +376,7 @@ async function handleLocalcallEnableSaturn(
   await waitForSpringContext(providerPid);
 
   // 4. Attach mock-agent to caller
-  const callerScriptDir = localcallScriptDir(callerPid);
+  const callerScriptDir = localcallScriptDir(callerPid, project);
   if (!existsSync(callerScriptDir)) {
     mkdirSync(callerScriptDir, { recursive: true });
   }
@@ -308,7 +386,7 @@ async function handleLocalcallEnableSaturn(
   });
 
   // 5. Generate saturn-direct forward rule (jobClass/jobName inline; runtime needs no CLI bridge / provider registry)
-  const rule = generateSaturnForwardRule(channel, jobClass, jobName, "127.0.0.1", resolvedProviderPort);
+  const rule = generateSaturnForwardRule(channel, jobClass, jobName, "127.0.0.1", resolvedProviderPort, intercept, jobParameter);
   const rulePath = join(callerScriptDir, `${rule.id}.mock.json`);
   writeFileSync(rulePath, JSON.stringify(rule, null, 2), "utf-8");
 
@@ -326,6 +404,7 @@ async function handleLocalcallEnableSaturn(
         channel,
         jobClass,
         jobName,
+        jobParameter: jobParameter ?? null,
         callerPid,
         providerPid,
         providerPort: resolvedProviderPort,
@@ -336,7 +415,7 @@ async function handleLocalcallEnableSaturn(
 }
 
 async function handleLocalcallDisable(ruleId: string, callerPid: number, label: string): Promise<CommandResult> {
-  const callerScriptDir = localcallScriptDir(callerPid);
+  const callerScriptDir = localcallScriptDir(callerPid, project);
   const rulePath = join(callerScriptDir, `${ruleId}.mock.json`);
 
   // Try to disable via HTTP API first
@@ -427,6 +506,9 @@ export const __testing = {
   generateForwardRule,
   generateSaturnForwardRule,
   runSaturnFlow,
+  projectScriptDir,
+  localcallScriptDir,
+  parseIntercept,
 };
 
 export async function handleLocalcall(args: string[]): Promise<CommandResult> {
@@ -445,16 +527,22 @@ export async function handleLocalcall(args: string[]): Promise<CommandResult> {
     const fromPid = optionalNumber(values["from-pid"] as string | undefined, "--from-pid");
     const toPid = optionalNumber(values["to-pid"] as string | undefined, "--to-pid");
     const providerPort = optionalNumber(values.port as string | undefined, "--port");
+    const project = values.project as string | undefined;
 
     if (actionName === "enable") {
       if (channel) {
         // VMS→Saturn mode
         if (!fromPid) throw new Error("--from-pid is required for channel mode");
-        return await handleLocalcallEnableSaturn(channel, fromPid, toPid, providerPort);
+        const intercept = parseIntercept({
+          "class-name": values["class-name"] as string | undefined,
+          method: values.method as string | undefined,
+          "parameter-types": values["parameter-types"] as string | undefined,
+        });
+        return await handleLocalcallEnableSaturn(channel, fromPid, toPid, providerPort, intercept, project);
       }
       if (!domain) throw new Error("--domain or --channel is required for enable");
       const { callerPid, providerPid } = await discoverPids(domain, fromPid, toPid);
-      return await handleLocalcallEnable(domain, callerPid, providerPid, providerPort);
+      return await handleLocalcallEnable(domain, callerPid, providerPid, providerPort, project);
     }
 
     if (actionName === "disable") {

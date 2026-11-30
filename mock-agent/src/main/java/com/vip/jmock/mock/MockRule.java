@@ -25,6 +25,8 @@ public final class MockRule {
     private final boolean enabled;
     private final int priority;
     private final int maxHits;
+    private final List<String> whenAll;
+    private final List<String> whenAny;
     private final AtomicInteger hits = new AtomicInteger();
 
     MockRule(
@@ -116,6 +118,27 @@ public final class MockRule {
             boolean enabled,
             int priority,
             int maxHits) {
+        this(id, className, method, parameterTypes, when, returns, throwsSpec, script, domain, forward, cli, returnType, enabled, priority, maxHits, Collections.<String>emptyList(), Collections.<String>emptyList());
+    }
+
+    MockRule(
+            String id,
+            String className,
+            String method,
+            List<String> parameterTypes,
+            String when,
+            JsonNode returns,
+            ThrowSpec throwsSpec,
+            MockScriptSpec script,
+            String domain,
+            ForwardSpec forward,
+            CliSpec cli,
+            String returnType,
+            boolean enabled,
+            int priority,
+            int maxHits,
+            List<String> whenAll,
+            List<String> whenAny) {
         this.id = id;
         this.className = className;
         this.method = method;
@@ -131,6 +154,8 @@ public final class MockRule {
         this.enabled = enabled;
         this.priority = priority;
         this.maxHits = maxHits;
+        this.whenAll = Collections.unmodifiableList(new ArrayList<String>(whenAll == null ? Collections.<String>emptyList() : whenAll));
+        this.whenAny = Collections.unmodifiableList(new ArrayList<String>(whenAny == null ? Collections.<String>emptyList() : whenAny));
     }
 
     public String getId() {
@@ -151,6 +176,14 @@ public final class MockRule {
 
     public String getWhen() {
         return when;
+    }
+
+    public List<String> getWhenAll() {
+        return whenAll;
+    }
+
+    public List<String> getWhenAny() {
+        return whenAny;
     }
 
     public JsonNode getReturns() {
@@ -214,8 +247,24 @@ public final class MockRule {
         }
     }
 
+    void releaseHit() {
+        while (true) {
+            int current = hits.get();
+            if (current <= 0) {
+                return;
+            }
+            if (hits.compareAndSet(current, current - 1)) {
+                return;
+            }
+        }
+    }
+
+    int hitCount() {
+        return hits.get();
+    }
+
     MockRule withEnabled(boolean enabled) {
-        MockRule next = new MockRule(id, className, method, parameterTypes, when, returns, throwsSpec, script, domain, forward, cli, returnType, enabled, priority, maxHits);
+        MockRule next = new MockRule(id, className, method, parameterTypes, when, returns, throwsSpec, script, domain, forward, cli, returnType, enabled, priority, maxHits, whenAll, whenAny);
         next.hits.set(hits.get());
         return next;
     }

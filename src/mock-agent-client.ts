@@ -87,6 +87,10 @@ export async function disableMockRule(endpoint: MockAgentRequestOptions, id: str
   return await requestMockAgent(endpoint, "POST", "/disable", { id });
 }
 
+export async function deleteMockRule(endpoint: MockAgentRequestOptions, id: string): Promise<Record<string, unknown>> {
+  return await requestMockAgent(endpoint, "POST", "/delete", { id });
+}
+
 export async function resetMockRules(endpoint: MockAgentRequestOptions): Promise<Record<string, unknown>> {
   return await requestMockAgent(endpoint, "POST", "/reset");
 }

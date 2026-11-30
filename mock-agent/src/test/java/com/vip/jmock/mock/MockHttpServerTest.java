@@ -75,6 +75,39 @@ class MockHttpServerTest {
     }
 
     @Test
+    void disableAndDeleteSurviveReload() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        RuleRegistry registry = new RuleRegistry();
+        MockMetrics metrics = new MockMetrics();
+        Files.write(dir.resolve("ok.mock.json"), ("["
+                + "{ \"id\": \"r1\", \"className\": \"A\", \"method\": \"m\", \"returns\": 1 },"
+                + "{ \"id\": \"r2\", \"className\": \"A\", \"method\": \"n\", \"returns\": 2 }"
+                + "]").getBytes(StandardCharsets.UTF_8));
+        MockHttpServer server = new MockHttpServer(mapper, new RuleLoader(mapper), registry, metrics, dir, 0,
+                new StatusWriter(mapper, dir.resolve("status.json")));
+        server.start();
+        int port = server.address().getPort();
+        try {
+            assertEquals(200, request(port, "POST", "/reload", "").status);
+            assertEquals(2, registry.list().size());
+            assertEquals(200, request(port, "POST", "/disable", "{\"id\":\"r1\"}").status);
+            assertFalse(registry.list().get(0).getId().equals("r1") ? registry.list().get(0).isEnabled() : registry.list().get(1).isEnabled());
+            assertEquals(200, request(port, "POST", "/delete", "{\"id\":\"r2\"}").status);
+            assertEquals(1, registry.list().size());
+            assertEquals("r1", registry.list().get(0).getId());
+            assertEquals(200, request(port, "POST", "/reload", "").status);
+            assertEquals(1, registry.list().size());
+            assertEquals("r1", registry.list().get(0).getId());
+            assertFalse(registry.list().get(0).isEnabled());
+            assertTrue(Files.isRegularFile(dir.resolve("ok.mock.json")));
+            String disk = new String(Files.readAllBytes(dir.resolve("ok.mock.json")), StandardCharsets.UTF_8);
+            assertTrue(disk.contains("\"r2\""));
+        } finally {
+            server.stop();
+        }
+    }
+
+    @Test
     void exposesMetricsAndClearsThemOnReset() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         RuleRegistry registry = new RuleRegistry();
@@ -97,6 +130,36 @@ class MockHttpServerTest {
             assertEquals(200, request(port, "POST", "/reset", "").status);
             assertEquals(0, mapper.readTree(request(port, "GET", "/metrics", null).body).get("count").asInt());
         } finally {
+            server.stop();
+        }
+    }
+
+    @Test
+    void ruleLifecycleClearsTypeMatchCache() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        RuleRegistry registry = new RuleRegistry();
+        MockMetrics metrics = new MockMetrics();
+        Files.write(dir.resolve("ok.mock.json"), ("{ \"id\": \"r1\", \"className\": \"A\", \"method\": \"m\", \"returns\": 1 }")
+                .getBytes(StandardCharsets.UTF_8));
+        TypeMatchCache cache = JmMockAgent.typeMatchCache();
+        cache.clear();
+        MockHttpServer server = new MockHttpServer(mapper, new RuleLoader(mapper), registry, metrics, dir, 0,
+                new StatusWriter(mapper, dir.resolve("status.json")));
+        server.start();
+        int port = server.address().getPort();
+        try {
+            assertEquals(200, request(port, "POST", "/reload", "").status);
+            cache.put("A", "r1", "iface", "domain");
+            assertEquals(200, request(port, "POST", "/disable", "{\"id\":\"r1\"}").status);
+            assertEquals(null, cache.find("A", "r1"));
+            cache.put("A", "r1", "iface", "domain");
+            assertEquals(200, request(port, "POST", "/enable", "{\"id\":\"r1\"}").status);
+            assertEquals(null, cache.find("A", "r1"));
+            cache.put("A", "r1", "iface", "domain");
+            assertEquals(200, request(port, "POST", "/reset", "").status);
+            assertEquals(null, cache.find("A", "r1"));
+        } finally {
+            cache.clear();
             server.stop();
         }
     }

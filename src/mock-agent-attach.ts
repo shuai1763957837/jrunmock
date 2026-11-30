@@ -3,7 +3,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 
 import { settings } from "./config";
-import { EXIT_CODE_ATTACH_ERROR } from "./constants";
+import { DEFAULT_WEB_PORT, EXIT_CODE_ATTACH_ERROR } from "./constants";
 import { getMockAgentHealth, type MockAgentEndpoint } from "./mock-agent-client";
 import { resolveAttachJavaPath, resolveToolsJar } from "./java-utils";
 
@@ -27,18 +27,40 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export function resolveMockAgentJar(): string {
-  const configured = settings.resolveMockAgentJar();
+/** Packaged artifact, listed in package.json files. Preferred over the untracked vendor copy. */
+export const PACKAGED_MOCK_AGENT_JAR = path.join("mock-agent", "target", "jmock-agent.jar");
+/** Local fallback only; not published in the npm package. */
+export const VENDOR_MOCK_AGENT_JAR = path.join("vendor", "jmock-agent", "jmock-agent.jar");
+
+export function resolveMockAgentJarCandidates(packageRoot: string, configured?: string | null): string[] {
   const candidates = [
-    configured,
-    path.resolve(__dirname, "..", "vendor", "jmock-agent", "jmock-agent.jar"),
-    path.resolve(__dirname, "..", "mock-agent", "target", "jmock-agent.jar"),
+    path.resolve(packageRoot, PACKAGED_MOCK_AGENT_JAR),
+    path.resolve(packageRoot, VENDOR_MOCK_AGENT_JAR),
   ];
-  const found = candidates.find((candidate): candidate is string => Boolean(candidate && fs.existsSync(candidate)));
+  if (configured && configured.trim()) {
+    return [configured, ...candidates];
+  }
+  return candidates;
+}
+
+export function selectMockAgentJar(candidates: string[], exists: (candidate: string) => boolean, configured?: string | null): string {
+  if (configured && configured.trim()) {
+    if (exists(configured)) {
+      return configured;
+    }
+    throw new Error(`JM_MOCK_AGENT_JAR is set but not found: ${configured}`);
+  }
+  const found = candidates.find((candidate) => exists(candidate));
   if (!found) {
     throw new Error("Mock agent jar not found. Set JM_MOCK_AGENT_JAR or run npm run build:mock-agent.");
   }
   return found;
+}
+
+export function resolveMockAgentJar(): string {
+  const packageRoot = path.resolve(__dirname, "..");
+  const configured = settings.resolveMockAgentJar();
+  return selectMockAgentJar(resolveMockAgentJarCandidates(packageRoot, configured), fs.existsSync, configured);
 }
 
 function resolveScriptDir(scriptDir?: string | null): string {
@@ -50,7 +72,8 @@ function resolvePort(pid: number, port?: number | null): number {
   if (selected > 0) {
     return selected;
   }
-  return DEFAULT_MOCK_PORT + (pid % 1000);
+  const derived = DEFAULT_MOCK_PORT + (pid % 1000);
+  return derived === DEFAULT_WEB_PORT ? DEFAULT_WEB_PORT + 1 : derived;
 }
 
 function resolveStatusFile(pid: number): string {
@@ -112,6 +135,10 @@ function buildAttachArgs(options: {
   ];
   if (options.debug) {
     launcherArgs.push("--debug", "true");
+  }
+  const poolSize = process.env.JM_SCRIPT_POOL_SIZE?.trim();
+  if (poolSize) {
+    launcherArgs.push("--script-pool-size", poolSize);
   }
   // JDK 8 必须把 tools.jar 显式加入 classpath，否则 launcher 找不到 attach API 启动即崩溃；
   // JDK 9+ 无 tools.jar，回退到 manifest Main-Class 的 -jar 启动。

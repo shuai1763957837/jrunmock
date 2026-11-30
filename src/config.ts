@@ -89,6 +89,10 @@ export class Settings {
     return expandUser(this.mock_script_dir);
   }
 
+  resolveProjectScriptDir(project: string): string {
+    return path.join(this.resolveStateDir(), "projects", project);
+  }
+
   /**
    * Resolve the saturn flow discovery command for the given channel.
    * The command template may contain `{{channel}}` which is interpolated to the

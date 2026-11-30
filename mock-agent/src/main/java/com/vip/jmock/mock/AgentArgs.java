@@ -10,12 +10,15 @@ final class AgentArgs {
     final int port;
     final Path statusFile;
     final boolean debug;
+    /** 0 = use evaluator default / -Djmock.script.poolSize. */
+    final int scriptPoolSize;
 
-    private AgentArgs(Path scriptDir, int port, Path statusFile, boolean debug) {
+    private AgentArgs(Path scriptDir, int port, Path statusFile, boolean debug, int scriptPoolSize) {
         this.scriptDir = scriptDir;
         this.port = port;
         this.statusFile = statusFile;
         this.debug = debug;
+        this.scriptPoolSize = scriptPoolSize;
     }
 
     static AgentArgs parse(String raw) {
@@ -38,7 +41,21 @@ final class AgentArgs {
         }
         Path statusFile = path(values, "statusFile", null);
         boolean debug = Boolean.parseBoolean(values.containsKey("debug") ? values.get("debug") : "false");
-        return new AgentArgs(scriptDir.toAbsolutePath().normalize(), port, statusFile, debug);
+        int scriptPoolSize = integer(values, "scriptPoolSize", 0);
+        if (scriptPoolSize == 0) {
+            String prop = System.getProperty("jmock.script.poolSize");
+            if (prop != null && !prop.trim().isEmpty()) {
+                try {
+                    scriptPoolSize = Integer.parseInt(prop.trim());
+                } catch (NumberFormatException e) {
+                    throw new IllegalArgumentException("jmock.script.poolSize must be an integer", e);
+                }
+            }
+        }
+        if (scriptPoolSize < 0) {
+            throw new IllegalArgumentException("scriptPoolSize must be >= 0");
+        }
+        return new AgentArgs(scriptDir.toAbsolutePath().normalize(), port, statusFile, debug, scriptPoolSize);
     }
 
     private static Path path(Map<String, String> values, String key, Path fallback) {

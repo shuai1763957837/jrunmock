@@ -151,4 +151,81 @@ class RuleLoaderTest {
         assertEquals(1, result.getRules().size());
         assertEquals("bean", result.getRules().get(0).getForward().getChannel());
     }
+
+    @Test
+    void forwardRuleWithClassNameDoesNotRequireDomain() throws Exception {
+        Files.write(dir.resolve("fwd-saturn-direct.mock.json"), ("{\n" +
+                "  \"id\": \"vms-saturn\",\n" +
+                "  \"kind\": \"forward\",\n" +
+                "  \"className\": \"com.vip.ptp.vms.TagProductImportProducer\",\n" +
+                "  \"method\": \"publish\",\n" +
+                "  \"parameterTypes\": [\"com.vip.ptp.vms.type.TagProductImportMessage\"],\n" +
+                "  \"forward\": {\n" +
+                "    \"mode\": \"saturn-direct\",\n" +
+                "    \"host\": \"127.0.0.1\",\n" +
+                "    \"port\": 18900,\n" +
+                "    \"jobClass\": \"com.vip.psp.job.TagProductImportJob\",\n" +
+                "    \"jobName\": \"TagProductImportJob\"\n" +
+                "  }\n" +
+                "}").getBytes(StandardCharsets.UTF_8));
+
+        RuleLoadResult result = new RuleLoader(new ObjectMapper()).load(dir);
+
+        assertTrue(result.isValid(), result.getErrors().isEmpty() ? "" : result.getErrors().get(0).getMessage());
+        MockRule rule = result.getRules().get(0);
+        assertEquals("com.vip.ptp.vms.TagProductImportProducer", rule.getClassName());
+        assertEquals("publish", rule.getMethod());
+        assertEquals(null, rule.getDomain());
+        assertTrue(rule.getForward().isSaturnDirectMode());
+    }
+
+    @Test
+    void forwardRuleWithoutDomainOrClassNameIsRejected() throws Exception {
+        Files.write(dir.resolve("fwd-empty.mock.json"), ("{\n" +
+                "  \"id\": \"fwd-empty\",\n" +
+                "  \"kind\": \"forward\",\n" +
+                "  \"forward\": { \"host\": \"127.0.0.1\", \"port\": 9090 }\n" +
+                "}").getBytes(StandardCharsets.UTF_8));
+
+        RuleLoadResult result = new RuleLoader(new ObjectMapper()).load(dir);
+
+        assertFalse(result.isValid());
+        assertTrue(result.getErrors().get(0).getMessage().contains("domain or className"));
+    }
+
+    @Test
+    void loadsCompositeWhenAndWhenAllWhenAny() throws Exception {
+        Files.write(dir.resolve("combo.mock.json"), ("{\n" +
+                "  \"id\": \"combo\",\n" +
+                "  \"className\": \"A\",\n" +
+                "  \"method\": \"m\",\n" +
+                "  \"when\": \"args[0] == 1 && args[1] == 'x'\",\n" +
+                "  \"whenAll\": [\"args[2] == 2\"],\n" +
+                "  \"whenAny\": [\"args[3] == 3\", \"args[3] == 4\"],\n" +
+                "  \"returns\": 1\n" +
+                "}").getBytes(StandardCharsets.UTF_8));
+
+        RuleLoadResult result = new RuleLoader(new ObjectMapper()).load(dir);
+        assertTrue(result.isValid(), result.getErrors().isEmpty() ? "" : result.getErrors().get(0).getMessage());
+        MockRule rule = result.getRules().get(0);
+        assertEquals("args[0] == 1 && args[1] == 'x'", rule.getWhen());
+        assertEquals(java.util.Arrays.asList("args[2] == 2"), rule.getWhenAll());
+        assertEquals(java.util.Arrays.asList("args[3] == 3", "args[3] == 4"), rule.getWhenAny());
+        assertTrue(WhenMatcher.matches(rule, new Object[]{1, "x", 2, 3}, null));
+        assertFalse(WhenMatcher.matches(rule, new Object[]{1, "x", 2, 5}, null));
+    }
+
+    @Test
+    void rejectsUnsupportedWhenAllExpression() throws Exception {
+        Files.write(dir.resolve("bad-when-all.mock.json"), ("{\n" +
+                "  \"id\": \"bad\",\n" +
+                "  \"className\": \"A\",\n" +
+                "  \"method\": \"m\",\n" +
+                "  \"whenAll\": [\"args[0] != 1\"],\n" +
+                "  \"returns\": 1\n" +
+                "}").getBytes(StandardCharsets.UTF_8));
+        RuleLoadResult result = new RuleLoader(new ObjectMapper()).load(dir);
+        assertFalse(result.isValid());
+        assertTrue(result.getErrors().get(0).getMessage().contains("whenAll"));
+    }
 }

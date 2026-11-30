@@ -9,9 +9,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * Caches the resolved OSP interface and domain for each instrumented class so that
  * {@link MockRuntime#decide} can match forward rules without repeating reflection on the hot path.
  *
- * <p>Entries are populated lazily on first {@link #resolve} call (when an intercepted method
- * enters decide) and never evicted — the set of instrumented classes is small and fixed
- * between reloads.
+ * <p>Entries are populated when a forward rule is matched against a class. The cache is
+ * cleared on reload, reset, disable, enable and shutdown so stale domain hits cannot survive
+ * a rule change.
  */
 public final class TypeMatchCache {
     public static final class Entry {

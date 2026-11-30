@@ -49,12 +49,15 @@ describe("packaging", () => {
   it("should package the mock agent jar", () => {
     const files = loadPackageJson().files as string[];
     expect(files).toContain("mock-agent/target/jmock-agent.jar");
+    expect(files).not.toContain("vendor/jmock-agent/jmock-agent.jar");
   });
 
   it("should document mock agent usage", () => {
     const readme = loadReadme();
     expect(readme).toContain("Mock agent");
     expect(readme).toContain("mock-agent/target/jmock-agent.jar");
+    expect(readme).toContain("vendor/jmock-agent/jmock-agent.jar");
+    expect(readme).toContain("JM_MOCK_AGENT_JAR");
     expect(readme).toContain(".mock.json");
     expect(readme).toContain('"className": "com.example.PricingService"');
     expect(readme).toContain('"parameterTypes": ["java.lang.String"]');

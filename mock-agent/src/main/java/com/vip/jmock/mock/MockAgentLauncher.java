@@ -48,6 +48,10 @@ public final class MockAgentLauncher {
         values.put("port", required(options, "port"));
         values.put("statusFile", value(options, "status-file", ""));
         values.put("debug", value(options, "debug", "false"));
+        String pool = value(options, "script-pool-size", "");
+        if (pool != null && !pool.isEmpty()) {
+            values.put("scriptPoolSize", pool);
+        }
 
         StringBuilder out = new StringBuilder();
         for (Map.Entry<String, String> entry : values.entrySet()) {
@@ -95,3 +99,4 @@ public final class MockAgentLauncher {
         return value == null ? fallback : value;
     }
 }
+

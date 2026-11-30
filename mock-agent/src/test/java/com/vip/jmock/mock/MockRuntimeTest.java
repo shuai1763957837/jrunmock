@@ -3,10 +3,18 @@ package com.vip.jmock.mock;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -71,6 +79,89 @@ class MockRuntimeTest {
 
         assertEquals("ok", runtime.decide("A", "m", new String[0], new Object[0], String.class, getClass().getClassLoader()).getReturnValue());
         assertNull(runtime.decide("A", "m", new String[0], new Object[0], String.class, getClass().getClassLoader()));
+    }
+
+    @Test
+    void doesNotConsumeHitWhenDeserializationFails() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        RuleRegistry registry = new RuleRegistry();
+        MockRule rule = new MockRule("bad-json", "A", "m", Arrays.<String>asList(), "",
+                mapper.readTree("{\"nope\":true}"), null, true, 0, 1);
+        registry.replace(Arrays.asList(rule));
+        MockRuntime runtime = new MockRuntime(registry, mapper);
+
+        assertNull(runtime.decide("A", "m", new String[0], new Object[0], Integer.TYPE, getClass().getClassLoader()));
+        assertEquals(0, rule.hitCount());
+    }
+
+    @Test
+    void doesNotConsumeHitWhenScriptFails() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        RuleRegistry registry = new RuleRegistry();
+        MockRule rule = new MockRule("bad-script", "A", "m", Arrays.<String>asList(), "",
+                null, null, new MockScriptSpec("return missing;"), true, 0, 1);
+        registry.replace(Arrays.asList(rule));
+        MockRuntime runtime = new MockRuntime(registry, mapper);
+
+        assertNull(runtime.decide("A", "m", new String[0], new Object[0], String.class, getClass().getClassLoader()));
+        assertEquals(0, rule.hitCount());
+    }
+
+    @Test
+    void doesNotConsumeHitWhenForwardFallbackReturnsNull() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        RuleRegistry registry = new RuleRegistry();
+        MockRule rule = new MockRule("fwd-fallback", null, null,
+                Collections.<String>emptyList(), "", null, null, null,
+                "test-domain",
+                new ForwardSpec("127.0.0.1", 59999, 200, "fallback", "bean", null),
+                true, 0, 1);
+        registry.replace(Arrays.asList(rule));
+        TypeMatchCache cache = new TypeMatchCache();
+        cache.put("A", "fwd-fallback", "com.test.Service", "test-domain");
+        registry.setTypeMatchCache(cache);
+        MockRuntime runtime = new MockRuntime(registry, mapper);
+
+        assertNull(runtime.decide("A", "m", new String[0], new Object[0], String.class, getClass().getClassLoader()));
+        assertEquals(0, rule.hitCount());
+    }
+
+    @Test
+    void concurrentMaxHitsAreExact() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        RuleRegistry registry = new RuleRegistry();
+        MockRule rule = new MockRule("limited", "A", "m", Arrays.<String>asList(), "",
+                mapper.readTree("\"ok\""), null, null, true, 0, 8);
+        registry.replace(Arrays.asList(rule));
+        final MockRuntime runtime = new MockRuntime(registry, mapper);
+        int threads = 32;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        final CountDownLatch start = new CountDownLatch(1);
+        final AtomicInteger mocked = new AtomicInteger();
+        List<Future<?>> futures = new ArrayList<Future<?>>();
+        for (int i = 0; i < threads; i++) {
+            futures.add(pool.submit(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        start.await();
+                        MockDecision decision = runtime.decide("A", "m", new String[0], new Object[0], String.class, getClass().getClassLoader());
+                        if (decision != null && "ok".equals(decision.getReturnValue())) {
+                            mocked.incrementAndGet();
+                        }
+                    } catch (Exception e) {
+                        throw new RuntimeException(e);
+                    }
+                }
+            }));
+        }
+        start.countDown();
+        for (Future<?> future : futures) {
+            future.get(5, TimeUnit.SECONDS);
+        }
+        pool.shutdownNow();
+        assertEquals(8, mocked.get());
+        assertEquals(8, rule.hitCount());
     }
 
     @Test

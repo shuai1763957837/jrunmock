@@ -83,7 +83,14 @@ http://127.0.0.1:18680
 
 ## Mock agent
 
-Mock agent 面向本地、测试和预发验证。随 npm 包发布的 jar 位于 `mock-agent/target/jmock-agent.jar`，规则文件统一使用 `.mock.json` 后缀。
+Mock agent 面向本地、测试和预发验证。规则文件统一使用 `.mock.json` 后缀。
+
+agent jar 解析顺序（单一优先规则，后者只在前者不存在时使用）：
+
+1. 环境变量 `JM_MOCK_AGENT_JAR`（已设置但文件不存在时直接失败，不会静默回落）
+2. 随 npm 包发布的 `mock-agent/target/jmock-agent.jar`（`package.json` 的 `files` 字段只收录这一份）
+3. 本地未跟踪的 `vendor/jmock-agent/jmock-agent.jar`（仅作开发机回落，不随包发布）
+
 
 脚本目录示例：
 
@@ -131,10 +138,12 @@ D:\jmock\mock-scripts
 | `className` | 目标类全限定名。 |
 | `method` | 目标方法名。 |
 | `parameterTypes` | 参数类型列表；重载方法必须精确填写。 |
-| `when` | 可选条件，目前支持简单 `args[index] == literal`。 |
+| `when` | 可选条件：原子式 `args[index] == literal`、`instance.field == literal`，可用 `&&` / `||` 与括号组合。 |
+| `whenAll` | 可选字符串数组，全部命中才匹配；与 `when` 同时成立。 |
+| `whenAny` | 可选字符串数组，命中其一即可；与 `when` / `whenAll` 同时成立。空数组忽略。 |
 | `returns` | 命中后返回的 mock 值。 |
 | `throws` | 命中后抛出的异常配置。 |
-| `script` | 可选 MVEL 决策脚本，形如 `{ "mvel": "..." }`。 |
+| `script` | 可选 MVEL 决策脚本，形如 `{ "mvel": "...", "timeoutMs": 5000, "onTimeout": "throw" }`。`onTimeout`：`throw`(默认，不回落原方法) / `fallback` / `return`。脚本在线程池执行（`scriptPoolSize` / `JM_SCRIPT_POOL_SIZE`）。 |
 | `enabled` | 是否启用，默认启用。 |
 | `priority` | 匹配优先级，整数。 |
 | `maxHits` | 可选正整数，达到命中上限后放行原方法；本地未配置时不限次，remote 未配置时使用 `--max-hits` 默认值。 |
@@ -154,14 +163,18 @@ jm mock reload --pid 12345
 jm mock list --pid 12345
 jm mock enable --pid 12345 --id pricing-return
 jm mock disable --pid 12345 --id pricing-timeout
+# 按 id 从运行时移除，并记入脚本目录 .jmock-rule-state.json；磁盘 .mock.json 不会被删
+# POST /delete  { "id": "pricing-timeout" }
 jm mock reset --pid 12345
 ```
 
 补充说明：
 
-- `attach` 会写入 `~/.jmock/mock-agent-<pid>.json`，后续 `list/reload/enable/disable/reset` 复用该状态。
+- `attach` 会写入 `~/.jmock/mock-agent-<pid>.json`（仅 pid/port/script_dir 等运行状态，不是规则真源），后续 `list/reload/enable/disable/reset` 复用该状态。
+- 规则定义以脚本目录中的 `.mock.json` 为准。`/enable`、`/disable`、`/delete` 写入同目录 `.jmock-rule-state.json`，`/reload` 先读磁盘规则再套用该覆盖层，因此启停和按 id 删除在 reload 后仍然生效。覆盖层优先于磁盘里的 `enabled` 字段。`/delete` 不删除 `.mock.json`。
+- 正式脚本库约定为 `~/.jmock/projects/<project>/`。`~/.jmock/mock-scripts/pid-<pid>/` 只是 localcall 未指定 `--project` 时的临时工作区，不要当作归档目录。
 - mock-agent HTTP 控制面只绑定 `127.0.0.1`，无鉴权，仅本机可访问。
-- `reload` 会重新读取脚本目录并触发已激活规则的 retransform。
+- `reload` 会重新读取脚本目录并套用 `.jmock-rule-state.json`，再触发已激活规则的 retransform。
 - `list` 返回规则与命中统计，Web 管理台还会调用 `/metrics` 展示指标。
 - `/health` 返回 `spring_context` 字段，表示 agent 是否已在目标 JVM 内捕获 Spring ApplicationContext。
 
@@ -205,7 +218,8 @@ jm remote-mock --host 10.190.132.20 --port 10188 --rules ./remote.mock.json
 jm localcall enable --domain osp-ptp-admin.vip.vip.com
 
 # VMS→Saturn channel 模式（经 curl-flow 发现 jobClass/jobName）
-jm localcall enable --channel channel.ptp.tag.product.import --from-pid 111 --to-pid 222
+jm localcall enable --channel channel.ptp.tag.product.import --from-pid 111 --to-pid 222 --class-name com.example.Producer --method publish --parameter-types com.example.Message
+jm localcall enable --channel channel.example --from-pid 111 --to-pid 222 --class-name com.example.Producer --method publish --project demo
 
 jm localcall status
 jm localcall disable --domain osp-ptp-admin.vip.vip.com --from-pid 111
@@ -216,7 +230,7 @@ jm localcall disable --domain osp-ptp-admin.vip.vip.com --from-pid 111
 注意：
 
 - 纯后台（Saturn worker）JVM 没有流量时不会触发捕获，请用 `-javaagent:mock-agent/target/jmock-agent.jar` 方式启动目标。
-- 规则与脚本目录写在 `~/.jmock/mock-scripts/pid-<pid>/`。
+- 未指定 `--project` 时，localcall 仍把生成规则写到临时目录 `~/.jmock/mock-scripts/pid-<pid>/`；正式脚本请放在 `~/.jmock/projects/<project>/`。
 
 ## Cli bridge
 
@@ -238,7 +252,7 @@ jm bridge --port 37042
 | `JM_STATE_DIR` | 状态目录，默认 `~/.jmock`。 |
 | `JM_MOCK_AGENT_JAR` | 显式指定 mock-agent jar。 |
 | `JM_MOCK_SCRIPT_DIR` | 默认 mock 脚本目录，默认 `<cwd>/mock-scripts`。 |
-| `JM_MOCK_PORT` | mock-agent 控制端口；未设置时按 `18663 + pid % 1000` 推导。 |
+| `JM_MOCK_PORT` | mock-agent 控制端口；未设置时按 `18663 + pid % 1000` 推导，结果等于 Web 默认口 `18680` 时改用 `18681`；端口被占用时由 agent 顺延，并以状态文件中的实际端口为准。 |
 | `JM_WEB_PORT` | Web 管理台端口，默认 `18680`。 |
 | `JM_SATURN_FLOW_COMMAND` | `jm localcall enable --channel` 用来发现 jobClass 的命令模板，默认 `curl-flow flow job_getJobsByChannel channel={{channel}}`；`{{channel}}` 会被插值。`curl-flow` 需在 PATH 中。 |
 

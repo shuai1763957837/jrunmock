@@ -4,7 +4,9 @@ import { validateMockScriptContent } from "../src/mock-script-store";
 import { __testing, handleLocalcall } from "../src/localcall";
 import { settings } from "../src/config";
 
-const { domainToAppName, generateForwardRule, generateSaturnForwardRule, runSaturnFlow } = __testing;
+const { domainToAppName, generateForwardRule, generateSaturnForwardRule, runSaturnFlow, parseIntercept } = __testing;
+
+const INTERCEPT = { className: "com.example.Producer", method: "publish", parameterTypes: ["com.example.Message"] };
 
 // Saturn flow discovery shells out to `curl-flow`; stub execFile so runSaturnFlow
 // can be exercised without a real curl-flow binary on PATH.
@@ -31,8 +33,7 @@ describe("validateMockScriptContent — forward rules", () => {
     expect(result.ruleCount).toBe(1);
   });
 
-  it("rejects forward rule with pointcut but no domain (domain is required)", () => {
-    // pointcut-only routing is not implemented: the validator requires `domain`.
+  it("rejects forward rule with only a legacy pointcut field and no domain or className", () => {
     const rule = {
       id: "fwd-2",
       kind: "forward",
@@ -42,10 +43,23 @@ describe("validateMockScriptContent — forward rules", () => {
     };
     const result = validateMockScriptContent(JSON.stringify(rule));
     expect(result.ok).toBe(false);
-    expect(result.errors[0].message).toContain("domain");
+    expect(result.errors[0].message).toContain("domain or className");
   });
 
-  it("rejects forward rule missing both domain and pointcut", () => {
+  it("accepts saturn-direct forward rule with className and no domain", () => {
+    const rule = {
+      id: "fwd-saturn",
+      kind: "forward",
+      className: "com.vip.ptp.vms.TagProductImportProducer",
+      method: "publish",
+      forward: { host: "127.0.0.1", port: 18900, mode: "saturn-direct", jobClass: "com.vip.psp.job.TagProductImportJob" },
+    };
+    const result = validateMockScriptContent(JSON.stringify(rule));
+    expect(result.ok).toBe(true);
+    expect(result.ruleCount).toBe(1);
+  });
+
+  it("rejects forward rule missing both domain and className", () => {
     const rule = {
       id: "fwd-3",
       kind: "forward",
@@ -53,7 +67,7 @@ describe("validateMockScriptContent — forward rules", () => {
     };
     const result = validateMockScriptContent(JSON.stringify(rule));
     expect(result.ok).toBe(false);
-    expect(result.errors[0].message).toContain("domain");
+    expect(result.errors[0].message).toContain("domain or className");
   });
 
   it("accepts forward rule with domain present (pointcut field is ignored, not enforced as mutually exclusive)", () => {
@@ -141,12 +155,12 @@ describe("generateSaturnForwardRule", () => {
       "com.vip.psp.job.TagProductImportJob",
       "TagProductImportJob",
       "127.0.0.1",
-      18900,
+      18900, INTERCEPT,
     );
     const result = validateMockScriptContent(JSON.stringify(rule));
     expect(result.ok).toBe(true);
     expect(rule.id).toBe("vms-saturn-channel-channel-ptp-tag-product-import");
-    expect(rule.className).toBe("com.vip.ptp.vms.TagProductImportProducer");
+    expect(rule.className).toBe("com.example.Producer");
     expect(rule.method).toBe("publish");
     expect(rule.when).toBe("");
   });
@@ -157,7 +171,7 @@ describe("generateSaturnForwardRule", () => {
       "com.vip.psp.job.TagProductImportJob",
       "TagProductImportJob",
       "127.0.0.1",
-      18900,
+      18900, INTERCEPT,
     );
     const forward = rule.forward as Record<string, unknown>;
     expect(forward.mode).toBe("saturn-direct");
@@ -177,20 +191,20 @@ describe("generateSaturnForwardRule", () => {
       "com.vip.psp.job.OrderSyncJob",
       "OrderSyncJob",
       "127.0.0.1",
-      8080,
+      8080, INTERCEPT,
     );
     expect(rule.id).toBe("vms-saturn-channel-channel-order-sync");
   });
 
-  it("includes parameterTypes matching TagProductImportProducer.publish", () => {
+  it("uses the caller-provided intercept class, method, and parameterTypes", () => {
     const rule = generateSaturnForwardRule(
       "channel.ptp.tag.product.import",
       "com.vip.psp.job.TagProductImportJob",
       "TagProductImportJob",
       "127.0.0.1",
-      18900,
+      18900, INTERCEPT,
     );
-    expect(rule.parameterTypes).toEqual(["com.vip.ptp.vms.type.TagProductImportMessage"]);
+    expect(rule.parameterTypes).toEqual(["com.example.Message"]);
   });
 });
 
@@ -270,7 +284,7 @@ describe("settings.resolveSaturnFlowCommand", () => {
       "com.vip.psp.job.TagProductImportJob",
       "TagProductImportJob",
       "127.0.0.1",
-      9090,
+      9090, INTERCEPT,
     );
     const forward = rule.forward as Record<string, unknown>;
     // saturn-direct mode embeds jobClass/jobName inline; discovery now happens
@@ -309,5 +323,31 @@ describe("handleLocalcall routing", () => {
     const payload = JSON.parse(result.output) as Record<string, unknown>;
     expect(payload.success).toBe(false);
     expect(String(payload.message)).toContain("--from-pid is required for disable");
+  });
+});
+
+
+describe("channel intercept flags", () => {
+  it("parseIntercept requires class-name and method", () => {
+    expect(() => parseIntercept({})).toThrow(/--class-name and --method are required/);
+    expect(parseIntercept({ "class-name": "com.example.Foo", method: "bar", "parameter-types": "A, B" })).toEqual({
+      className: "com.example.Foo",
+      method: "bar",
+      parameterTypes: ["A", "B"],
+    });
+  });
+
+  it("rejects channel enable without --class-name and --method", async () => {
+    const result = await handleLocalcall([
+      "enable",
+      "--channel",
+      "channel.example",
+      "--from-pid",
+      "1",
+      "--to-pid",
+      "2",
+    ]);
+    expect(result.exitCode).not.toBe(0);
+    expect(result.output).toMatch(/--class-name and --method are required/);
   });
 });

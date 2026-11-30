@@ -91,3 +91,32 @@ describe("mock-script-store", () => {
     expect(() => writeMockScript("escape/leak.mock.json", "{}", root)).toThrow(/escapes/);
   });
 });
+
+describe("composite when expressions", () => {
+  it("accepts &&, ||, parentheses, whenAll, and whenAny", () => {
+    const rule = {
+      id: "combo",
+      className: "A",
+      method: "m",
+      when: "args[0] == 1 && args[1] == 'x'",
+      whenAll: ["args[2] == 2"],
+      whenAny: ["args[3] == 3", "args[3] == 4"],
+      returns: 1,
+    };
+    const result = validateMockScriptContent(JSON.stringify(rule));
+    expect(result.ok).toBe(true);
+  });
+
+  it("rejects unsupported atoms inside whenAll", () => {
+    const rule = {
+      id: "bad",
+      className: "A",
+      method: "m",
+      whenAll: ["args[0] != 1"],
+      returns: 1,
+    };
+    const result = validateMockScriptContent(JSON.stringify(rule));
+    expect(result.ok).toBe(false);
+    expect(result.errors[0].message).toContain("whenAll");
+  });
+});

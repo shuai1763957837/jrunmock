@@ -52,6 +52,23 @@ public final class RuleRegistry {
         return found;
     }
 
+    public boolean remove(String id) {
+        List<MockRule> current = activeRules.get();
+        List<MockRule> next = new ArrayList<MockRule>(current.size());
+        boolean found = false;
+        for (MockRule rule : current) {
+            if (rule.getId().equals(id)) {
+                found = true;
+            } else {
+                next.add(rule);
+            }
+        }
+        if (found) {
+            replace(next);
+        }
+        return found;
+    }
+
     public void reset() {
         activeRules.set(Collections.<MockRule>emptyList());
     }
@@ -142,6 +159,12 @@ public final class RuleRegistry {
         out.put("method", rule.getMethod());
         out.put("parameterTypes", rule.getParameterTypes());
         out.put("when", rule.getWhen());
+        if (rule.getWhenAll() != null && !rule.getWhenAll().isEmpty()) {
+            out.put("whenAll", rule.getWhenAll());
+        }
+        if (rule.getWhenAny() != null && !rule.getWhenAny().isEmpty()) {
+            out.put("whenAny", rule.getWhenAny());
+        }
         out.put("returns", rule.getReturns());
         out.put("throws", throwSnapshot(rule.getThrowsSpec()));
         out.put("script", scriptSnapshot(rule.getScript()));
@@ -163,6 +186,11 @@ public final class RuleRegistry {
         }
         Map<String, Object> out = new LinkedHashMap<String, Object>();
         out.put("mvel", script.getMvel());
+        out.put("timeoutMs", script.getTimeoutMs());
+        out.put("onTimeout", script.getOnTimeout());
+        if (script.getOnTimeoutReturns() != null) {
+            out.put("onTimeoutReturns", script.getOnTimeoutReturns());
+        }
         return out;
     }
 
@@ -213,3 +241,4 @@ public final class RuleRegistry {
         return true;
     }
 }
+

@@ -26,10 +26,13 @@ public final class MockRuntime {
         this(registry, objectMapper, new MockMetrics());
     }
 
+    private final ForwardCoordinator forwards;
+
     public MockRuntime(RuleRegistry registry, ObjectMapper objectMapper, MockMetrics metrics) {
         this.registry = registry;
         this.objectMapper = objectMapper;
         this.metrics = metrics;
+        this.forwards = new ForwardCoordinator(metrics, objectMapper);
     }
 
     public MockDecision decide(String className, String method, String[] parameterTypes, Object[] args, Class<?> returnType, ClassLoader classLoader) {
@@ -52,68 +55,116 @@ public final class MockRuntime {
         String normalized = JmMockAgent.isCglibProxy(className) ? JmMockAgent.cglibOriginalName(className) : className;
         List<MockRule> candidates = registry.candidates(normalized, method, parameterTypes);
         for (MockRule rule : candidates) {
-            if (!WhenMatcher.matches(rule.getWhen(), args, instance)) {
+            if (!WhenMatcher.matches(rule, args, instance)) {
                 continue;
             }
             if (rule.acquireHit() == 0) {
                 continue;
             }
-            if (rule.isForward()) {
-                return decideForward(rule, normalized, method, parameterTypes, args, returnType, classLoader, instance);
-            }
-            if (rule.isCli()) {
-                return decideCli(rule, normalized, method, parameterTypes, args, returnType, classLoader);
-            }
-            if (rule.getThrowsSpec() != null) {
-                MockDecision decision = new MockDecision(rule, null, createThrowable(rule.getThrowsSpec(), classLoader));
-                metrics.record(rule.getId(), args, "throw");
-                return decision;
-            }
-            if (rule.getScript() != null) {
-                return decideScript(rule, normalized, method, parameterTypes, args, returnType, classLoader);
-            }
+            MockDecision decision;
             try {
-                Type effectiveReturnType = resolveEffectiveReturnType(rule, returnType, classLoader);
-                Object returnValue;
-                if (effectiveReturnType instanceof Class) {
-                    returnValue = convertReturn(rule.getReturns(), (Class<?>) effectiveReturnType);
-                } else {
-                    returnValue = convertReturnGeneric(rule.getReturns(), effectiveReturnType, classLoader);
-                }
-                MockDecision decision = new MockDecision(rule, returnValue, null);
-                metrics.record(rule.getId(), args, "return");
-                return decision;
-            } catch (Exception e) {
-                metrics.record(rule.getId(), args, "deserialize-error");
-                debug("mock rule " + rule.getId() + " return deserialization failed: " + e.getMessage());
-                return null;
+                decision = applyMatchedRule(rule, normalized, method, parameterTypes, args, returnType, classLoader, instance);
+            } catch (RuntimeException e) {
+                rule.releaseHit();
+                throw e;
+            } catch (Error e) {
+                rule.releaseHit();
+                throw e;
             }
+            if (decision == null) {
+                rule.releaseHit();
+            }
+            return decision;
         }
         return null;
     }
 
-    private MockDecision decideScript(MockRule rule, String className, String method, String[] parameterTypes, Object[] args, Class<?> returnType, ClassLoader classLoader) {
+    private MockDecision applyMatchedRule(MockRule rule, String className, String method, String[] parameterTypes, Object[] args, Class<?> returnType, ClassLoader classLoader, Object instance) {
+        if (rule.isForward()) {
+            return forwards.decide(rule, className, method, parameterTypes, args, returnType, classLoader, instance);
+        }
+        if (rule.isCli()) {
+            return decideCli(rule, className, method, parameterTypes, args, returnType, classLoader);
+        }
+        if (rule.getThrowsSpec() != null) {
+            MockDecision decision = new MockDecision(rule, null, createThrowable(rule.getThrowsSpec(), classLoader));
+            metrics.record(rule.getId(), args, "throw");
+            return decision;
+        }
+        if (rule.getScript() != null) {
+            return decideScript(rule, className, method, parameterTypes, args, returnType, classLoader, instance);
+        }
+        try {
+            Type effectiveReturnType = resolveEffectiveReturnType(rule, returnType, classLoader);
+            Object returnValue;
+            if (effectiveReturnType instanceof Class) {
+                returnValue = convertReturn(rule.getReturns(), (Class<?>) effectiveReturnType);
+            } else {
+                returnValue = convertReturnGeneric(rule.getReturns(), effectiveReturnType, classLoader);
+            }
+            MockDecision decision = new MockDecision(rule, returnValue, null);
+            metrics.record(rule.getId(), args, "return");
+            return decision;
+        } catch (Exception e) {
+            metrics.record(rule.getId(), args, "deserialize-error");
+            debug("mock rule " + rule.getId() + " return deserialization failed: " + e.getMessage());
+            return null;
+        }
+    }
+
+    private MockDecision decideScript(MockRule rule, String className, String method, String[] parameterTypes, Object[] args, Class<?> returnType, ClassLoader classLoader, Object instance) {
         long hit = nextScriptHit(rule.getId());
         MockScriptDecision decision;
         try {
             String returnTypeStr = rule.getReturnType() != null && !rule.getReturnType().trim().isEmpty()
                     ? rule.getReturnType()
                     : typeName(returnType);
-            decision = MockScriptEvaluator.evaluate(rule.getScript(), rule.getId(), className, method, parameterTypes, args, returnTypeStr, hit);
+            decision = MockScriptEvaluator.evaluate(rule.getScript(), rule.getId(), className, method, parameterTypes, args, returnTypeStr, hit, instance);
         } catch (Exception e) {
             metrics.record(rule.getId(), args, "script-error");
             debug("script evaluation error for rule " + rule.getId() + ": " + e.getMessage());
             return null;
         } catch (Throwable t) {
-            // Serious JVM errors (OutOfMemoryError, StackOverflowError) — still skip mock but log
+            // Serious JVM errors (OutOfMemoryError, StackOverflowError) -- still skip mock but log
             metrics.record(rule.getId(), args, "script-error");
             debug("script evaluation fatal error for rule " + rule.getId() + ": " + t.getClass().getName() + ": " + t.getMessage());
             return null;
         }
         if (decision.isTimeout()) {
             metrics.record(rule.getId(), args, "script-timeout");
-            debug("script evaluation timed out for rule " + rule.getId());
-            return null;
+            MockScriptSpec scriptSpec = rule.getScript();
+            String policy = scriptSpec != null ? scriptSpec.getOnTimeout() : MockScriptSpec.DEFAULT_ON_TIMEOUT;
+            String msg = "jmock script-timeout rule=" + rule.getId()
+                    + " onTimeout=" + policy
+                    + " timeoutMs=" + (scriptSpec != null ? scriptSpec.getTimeoutMs() : MockScriptSpec.DEFAULT_TIMEOUT_MS)
+                    + " -- original method NOT executed (prevents accidental real I/O)";
+            System.err.println("[jmock-agent] [script-timeout] " + msg);
+            debug(msg);
+            if (scriptSpec != null && scriptSpec.isFallbackOnTimeout()) {
+                debug("script onTimeout=fallback for rule " + rule.getId() + " -- continuing to original method");
+                return null;
+            }
+            if (scriptSpec != null && scriptSpec.isReturnOnTimeout()) {
+                try {
+                    Type effectiveReturnType = resolveEffectiveReturnType(rule, returnType, classLoader);
+                    Object returnValue;
+                    JsonNode timeoutReturns = scriptSpec.getOnTimeoutReturns();
+                    if (timeoutReturns == null || timeoutReturns.isNull()) {
+                        returnValue = null;
+                    } else if (effectiveReturnType instanceof Class) {
+                        returnValue = convertReturn(timeoutReturns, (Class<?>) effectiveReturnType);
+                    } else {
+                        returnValue = convertReturnGeneric(timeoutReturns, effectiveReturnType, classLoader);
+                    }
+                    metrics.record(rule.getId(), args, "script-timeout-return");
+                    return new MockDecision(rule, returnValue, null);
+                } catch (Exception e) {
+                    metrics.record(rule.getId(), args, "script-timeout-return-error");
+                    debug("script onTimeout=return failed for rule " + rule.getId() + ": " + e.getMessage());
+                    return new MockDecision(rule, null, new MockScriptTimeoutException(msg + "; onTimeoutReturns failed: " + e.getMessage(), e));
+                }
+            }
+            return new MockDecision(rule, null, new MockScriptTimeoutException(msg));
         }
         if (decision.isContinue()) {
             metrics.record(rule.getId(), args, "continue");
@@ -245,7 +296,7 @@ public final class MockRuntime {
         }
     }
 
-    private Throwable createThrowable(ThrowSpec spec, ClassLoader classLoader) {
+    static Throwable createThrowable(ThrowSpec spec, ClassLoader classLoader) {
         try {
             Class<?> type = Class.forName(spec.getClassName(), false, classLoader == null ? ClassLoader.getSystemClassLoader() : classLoader);
             if (!Throwable.class.isAssignableFrom(type)) {
@@ -267,318 +318,6 @@ public final class MockRuntime {
         } catch (Exception e) {
             return new IllegalArgumentException("Failed to create mock throwable " + spec.getClassName(), e);
         }
-    }
-
-    private MockDecision decideForward(MockRule rule, String className, String method, String[] parameterTypes, Object[] args, Class<?> returnType, ClassLoader classLoader, Object instance) {
-        ForwardSpec spec = rule.getForward();
-
-        // Saturn mode: CLI discovery + /invoke-saturn-job
-        if (spec.isSaturnDirectMode()) {
-            return decideSaturnDirectForward(rule, spec, className, method, parameterTypes, args, returnType, classLoader);
-        }
-        if (spec.isSaturnMode()) {
-            return decideSaturnForward(rule, spec, className, method, parameterTypes, args, returnType, classLoader, instance);
-        }
-
-        // OSP mode: existing logic
-        TypeMatchCache.Entry entry = JmMockAgent.typeMatchCache().find(className, rule.getId());
-        String ospInterface = entry != null ? entry.getOspInterface() : null;
-        try {
-            Object result = ForwardClient.invoke(spec, ospInterface, method, parameterTypes, args, returnType, classLoader);
-            metrics.record(rule.getId(), args, "forward");
-            return new MockDecision(rule, result, null);
-        } catch (ForwardException e) {
-            // Provider threw a business exception — reconstruct and propagate
-            Throwable businessEx = createThrowable(new ThrowSpec(e.getExceptionClass(), e.getMessage()), classLoader);
-            metrics.record(rule.getId(), args, "forward-exception");
-            return new MockDecision(rule, null, businessEx);
-        } catch (Throwable e) {
-            metrics.record(rule.getId(), args, "forward-error");
-            if (spec.isFallbackOnError()) {
-                debug("forward failed, falling back to original: " + e.getMessage());
-                return null;
-            }
-            return new MockDecision(rule, null, e instanceof Throwable ? (Throwable) e : new RuntimeException(e));
-        }
-    }
-
-    private MockDecision decideSaturnForward(MockRule rule, ForwardSpec spec, String className, String method, String[] parameterTypes, Object[] args, Class<?> returnType, ClassLoader classLoader, Object instance) {
-        String discoveredDomain = null;
-        String discoveredJobClass = null;
-        String targetHost = spec.getHost();
-        int targetPort = spec.getPort();
-
-        // CLI Discovery step (if configured)
-        CliDiscoverySpec discovery = spec.getCliDiscovery();
-        if (discovery != null) {
-            try {
-                // Read channel from instance
-                String channel = readInstanceField(instance, discovery.getChannelField());
-                if (channel == null) {
-                    debug("saturn forward: could not read channel field '" + discovery.getChannelField() + "' from instance");
-                    if (spec.isFallbackOnError()) return null;
-                    return new MockDecision(rule, null, new RuntimeException("saturn forward: channel field is null"));
-                }
-
-                // Interpolate command
-                String command = discovery.getCommand().replace("{{channel}}", channel);
-
-                // Execute CLI via bridge
-                CliSpec cliSpec = discovery.asCliSpec();
-                String stdout = CliBridgeClient.execute(cliSpec, command, args, parameterTypes);
-
-                // Parse output
-                JsonNode cliResult = objectMapper.readTree(stdout);
-                Map<String, String> mapping = discovery.getOutputMapping();
-                if (mapping.containsKey("domain")) {
-                    JsonNode domainNode = cliResult;
-                    for (String key : mapping.get("domain").split("\\.")) {
-                        if (domainNode != null) domainNode = domainNode.get(key);
-                    }
-                    if (domainNode != null) discoveredDomain = domainNode.asText();
-                }
-                if (mapping.containsKey("jobClass")) {
-                    JsonNode jobNode = cliResult;
-                    for (String key : mapping.get("jobClass").split("\\.")) {
-                        if (jobNode != null) jobNode = jobNode.get(key);
-                    }
-                    if (jobNode != null) discoveredJobClass = jobNode.asText();
-                }
-
-                // Lookup provider from registry
-                if (discoveredDomain != null) {
-                    java.net.InetSocketAddress provider = JmMockAgent.providerRegistry().lookup(discoveredDomain);
-                    if (provider != null) {
-                        targetHost = provider.getHostString();
-                        targetPort = provider.getPort();
-                    }
-                }
-
-                debug("saturn forward: channel=" + channel + " domain=" + discoveredDomain + " jobClass=" + discoveredJobClass + " target=" + targetHost + ":" + targetPort);
-            } catch (CliBridgeException e) {
-                metrics.record(rule.getId(), args, "saturn-cli-error");
-                if (spec.isFallbackOnError()) { debug("saturn CLI discovery failed, falling back: " + e.getMessage()); return null; }
-                return new MockDecision(rule, null, new RuntimeException("saturn CLI discovery error: " + e.getMessage(), e));
-            } catch (Throwable e) {
-                metrics.record(rule.getId(), args, "saturn-cli-error");
-                if (spec.isFallbackOnError()) { debug("saturn CLI discovery failed, falling back: " + e.getMessage()); return null; }
-                return new MockDecision(rule, null, e instanceof Throwable ? (Throwable) e : new RuntimeException(e));
-            }
-        }
-
-        // Build /invoke-saturn-job request
-        try {
-            // Extract payload from MessageWrap arg
-            byte[] payload = null;
-            if (args != null && args.length > 0) {
-                payload = extractPayload(args[0]);
-            }
-
-            Map<String, Object> request = new LinkedHashMap<String, Object>();
-            if (discoveredJobClass != null) {
-                request.put("jobClass", discoveredJobClass);
-            }
-            if (payload != null) {
-                request.put("payload", java.util.Base64.getEncoder().encodeToString(payload));
-            }
-            if (discoveredDomain != null) {
-                request.put("domain", discoveredDomain);
-            }
-            request.put("jobName", discoveredJobClass != null ? discoveredJobClass : "");
-            request.put("shardItem", 0);
-
-            byte[] body = JsonBridge.toBytes(request);
-            String url = "http://" + targetHost + ":" + targetPort + "/invoke-saturn-job";
-            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
-            conn.setRequestMethod("POST");
-            conn.setDoOutput(true);
-            conn.setConnectTimeout(Math.min(spec.getTimeoutMs(), 5000));
-            conn.setReadTimeout(spec.getTimeoutMs());
-            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            try {
-                java.io.OutputStream output = conn.getOutputStream();
-                output.write(body);
-                output.flush();
-                output.close();
-                int status = conn.getResponseCode();
-                java.io.InputStream input = status < 400 ? conn.getInputStream() : conn.getErrorStream();
-                byte[] responseBytes = ForwardClient.readAll(input);
-                input.close();
-                String responseText = new String(responseBytes, java.nio.charset.StandardCharsets.UTF_8);
-
-                @SuppressWarnings("unchecked")
-                Map<String, Object> response = (Map<String, Object>) JsonBridge.parseJson(responseText, Map.class, classLoader);
-                if (Boolean.TRUE.equals(response.get("ok"))) {
-                    Object rawResult = response.get("result");
-                    String resultType = (String) response.get("resultType");
-                    Object result = JsonBridge.fromJson(rawResult, resultType != null ? resultType : returnType.getName(), classLoader);
-                    metrics.record(rule.getId(), args, "saturn-forward");
-                    return new MockDecision(rule, result, null);
-                }
-                String exceptionClass = (String) response.get("exceptionClass");
-                String message = (String) response.get("message");
-                if (exceptionClass != null) {
-                    Throwable businessEx = createThrowable(new ThrowSpec(exceptionClass, message), classLoader);
-                    metrics.record(rule.getId(), args, "saturn-forward-exception");
-                    return new MockDecision(rule, null, businessEx);
-                }
-                String code = (String) response.get("code");
-                throw new RuntimeException("saturn forward failed: " + (code != null ? code : status) + " " + responseText);
-            } finally {
-                conn.disconnect();
-            }
-        } catch (Throwable e) {
-            metrics.record(rule.getId(), args, "saturn-forward-error");
-            if (spec.isFallbackOnError()) {
-                debug("saturn forward failed, falling back: " + e.getMessage());
-                return null;
-            }
-            return new MockDecision(rule, null, e instanceof Throwable ? (Throwable) e : new RuntimeException(e));
-        }
-    }
-
-    /**
-     * Saturn-direct mode: jobClass/jobName are carried inline in the rule (discovered once
-     * at enable time), so runtime skips CLI discovery and ProviderRegistry lookup. The
-     * intercepted arg is a business object (not a MessageWrap), so it is serialized to JSON
-     * via the same fastjson path the app uses, then base64-encoded as the Saturn job payload.
-     */
-    private MockDecision decideSaturnDirectForward(MockRule rule, ForwardSpec spec, String className, String method, String[] parameterTypes, Object[] args, Class<?> returnType, ClassLoader classLoader) {
-        String jobClass = spec.getJobClass();
-        String jobName = spec.getJobName() != null ? spec.getJobName() : jobClass;
-        String targetHost = spec.getHost();
-        int targetPort = spec.getPort();
-
-        try {
-            // Serialize the business object arg into the JSON payload a Saturn msg job consumes
-            byte[] payload = null;
-            if (args != null && args.length > 0 && args[0] != null) {
-                String json = JsonBridge.toJsonString(args[0]);
-                payload = json.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            }
-
-            Map<String, Object> request = new LinkedHashMap<String, Object>();
-            if (jobClass != null) {
-                request.put("jobClass", jobClass);
-            }
-            if (payload != null) {
-                request.put("payload", java.util.Base64.getEncoder().encodeToString(payload));
-            }
-            if (jobName != null) {
-                request.put("jobName", jobName);
-            }
-            request.put("shardItem", 0);
-
-            byte[] body = JsonBridge.toBytes(request);
-            String url = "http://" + targetHost + ":" + targetPort + "/invoke-saturn-job";
-            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
-            conn.setRequestMethod("POST");
-            conn.setDoOutput(true);
-            conn.setConnectTimeout(Math.min(spec.getTimeoutMs(), 5000));
-            conn.setReadTimeout(spec.getTimeoutMs());
-            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            try {
-                java.io.OutputStream output = conn.getOutputStream();
-                output.write(body);
-                output.flush();
-                output.close();
-                int status = conn.getResponseCode();
-                java.io.InputStream input = status < 400 ? conn.getInputStream() : conn.getErrorStream();
-                byte[] responseBytes = ForwardClient.readAll(input);
-                input.close();
-                String responseText = new String(responseBytes, java.nio.charset.StandardCharsets.UTF_8);
-
-                @SuppressWarnings("unchecked")
-                Map<String, Object> response = (Map<String, Object>) JsonBridge.parseJson(responseText, Map.class, classLoader);
-                if (Boolean.TRUE.equals(response.get("ok"))) {
-                    Object rawResult = response.get("result");
-                    String resultType = (String) response.get("resultType");
-                    Object result = JsonBridge.fromJson(rawResult, resultType != null ? resultType : returnType.getName(), classLoader);
-                    metrics.record(rule.getId(), args, "saturn-forward");
-                    return new MockDecision(rule, result, null);
-                }
-                String exceptionClass = (String) response.get("exceptionClass");
-                String message = (String) response.get("message");
-                if (exceptionClass != null) {
-                    Throwable businessEx = createThrowable(new ThrowSpec(exceptionClass, message), classLoader);
-                    metrics.record(rule.getId(), args, "saturn-forward-exception");
-                    return new MockDecision(rule, null, businessEx);
-                }
-                String code = (String) response.get("code");
-                throw new RuntimeException("saturn forward failed: " + (code != null ? code : status) + " " + responseText);
-            } finally {
-                conn.disconnect();
-            }
-        } catch (Throwable e) {
-            metrics.record(rule.getId(), args, "saturn-forward-error");
-            if (spec.isFallbackOnError()) {
-                debug("saturn direct forward failed, falling back: " + e.getMessage());
-                return null;
-            }
-            return new MockDecision(rule, null, e instanceof Throwable ? (Throwable) e : new RuntimeException(e));
-        }
-    }
-
-    private static String readInstanceField(Object instance, String fieldName) {
-        if (instance == null) return null;
-        try {
-            // Try getter first
-            String getter = "get" + Character.toUpperCase(fieldName.charAt(0)) + fieldName.substring(1);
-            java.lang.reflect.Method getterMethod = instance.getClass().getMethod(getter);
-            Object value = getterMethod.invoke(instance);
-            return value != null ? String.valueOf(value) : null;
-        } catch (NoSuchMethodException ignored) {
-        } catch (Exception e) {
-            return null;
-        }
-        try {
-            java.lang.reflect.Field field = instance.getClass().getDeclaredField(fieldName);
-            field.setAccessible(true);
-            Object value = field.get(instance);
-            return value != null ? String.valueOf(value) : null;
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private static byte[] extractPayload(Object messageWrap) {
-        if (messageWrap == null) return null;
-        try {
-            // Try getMessageBytes() method
-            java.lang.reflect.Method getMessageBytes = messageWrap.getClass().getMethod("getMessageBytes");
-            Object bytes = getMessageBytes.invoke(messageWrap);
-            if (bytes instanceof byte[]) return (byte[]) bytes;
-        } catch (NoSuchMethodException ignored) {
-        } catch (Exception e) {
-            // fall through
-        }
-        try {
-            // Try getMessage() method
-            java.lang.reflect.Method getMessage = messageWrap.getClass().getMethod("getMessage");
-            Object msg = getMessage.invoke(messageWrap);
-            if (msg instanceof byte[]) return (byte[]) msg;
-        } catch (NoSuchMethodException ignored) {
-        } catch (Exception e) {
-            // fall through
-        }
-        try {
-            // Try body field
-            java.lang.reflect.Field bodyField = messageWrap.getClass().getDeclaredField("body");
-            bodyField.setAccessible(true);
-            Object body = bodyField.get(messageWrap);
-            if (body instanceof byte[]) return (byte[]) body;
-        } catch (Exception e) {
-            // fall through
-        }
-        try {
-            // Try getBody() method
-            java.lang.reflect.Method getBody = messageWrap.getClass().getMethod("getBody");
-            Object body = getBody.invoke(messageWrap);
-            if (body instanceof byte[]) return (byte[]) body;
-        } catch (Exception e) {
-            // give up
-        }
-        return null;
     }
 
     private MockDecision decideCli(MockRule rule, String className, String method, String[] parameterTypes, Object[] args, Class<?> returnType, ClassLoader classLoader) {
@@ -641,7 +380,7 @@ public final class MockRuntime {
         throw new IllegalArgumentException("Cannot convert CLI output to " + returnType.getName() + ": " + trimmed);
     }
 
-    private static void debug(String message) {
+    static void debug(String message) {
         JmMockAgent.debug(message);
     }
 
@@ -727,3 +466,4 @@ public final class MockRuntime {
         return result;
     }
 }
+

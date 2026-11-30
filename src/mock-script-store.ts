@@ -122,6 +122,146 @@ function supportedWhen(expression: unknown): boolean {
   if (!text || text.toLowerCase() === "true") {
     return true;
   }
+  return parseWhen(text) != null;
+}
+
+function parseWhen(text: string): unknown {
+  const parser = new WhenParser(text);
+  const node = parser.parseOr();
+  parser.skipWs();
+  if (node == null || !parser.done()) {
+    return null;
+  }
+  return node;
+}
+
+class WhenParser {
+  text: string;
+  index = 0;
+
+  constructor(text: string) {
+    this.text = text;
+  }
+
+  parseOr(): unknown {
+    let left = this.parseAnd();
+    if (left == null) {
+      return null;
+    }
+    while (this.match("||")) {
+      const right = this.parseAnd();
+      if (right == null) {
+        return null;
+      }
+      left = { op: "or", left, right };
+    }
+    return left;
+  }
+
+  parseAnd(): unknown {
+    let left = this.parsePrimary();
+    if (left == null) {
+      return null;
+    }
+    while (this.match("&&")) {
+      const right = this.parsePrimary();
+      if (right == null) {
+        return null;
+      }
+      left = { op: "and", left, right };
+    }
+    return left;
+  }
+
+  parsePrimary(): unknown {
+    this.skipWs();
+    if (this.done()) {
+      return null;
+    }
+    if (this.text[this.index] === "(") {
+      this.index += 1;
+      const inner = this.parseOr();
+      this.skipWs();
+      if (this.done() || this.text[this.index] !== ")") {
+        return null;
+      }
+      this.index += 1;
+      return inner;
+    }
+    const atom = this.takeAtom();
+    return atom != null && supportedAtom(atom) ? { op: "atom", atom } : null;
+  }
+
+  takeAtom(): string | null {
+    this.skipWs();
+    const start = this.index;
+    let inSingle = false;
+    let inDouble = false;
+    while (this.index < this.text.length) {
+      const c = this.text[this.index];
+      if (inSingle) {
+        if (c === "'") inSingle = false;
+        this.index += 1;
+        continue;
+      }
+      if (inDouble) {
+        if (c === '"') inDouble = false;
+        this.index += 1;
+        continue;
+      }
+      if (c === "'") {
+        inSingle = true;
+        this.index += 1;
+        continue;
+      }
+      if (c === '"') {
+        inDouble = true;
+        this.index += 1;
+        continue;
+      }
+      if (c === "(" || c === ")") {
+        break;
+      }
+      if (this.startsWith("&&") || this.startsWith("||")) {
+        break;
+      }
+      this.index += 1;
+    }
+    if (this.index === start) {
+      return null;
+    }
+    return this.text.slice(start, this.index).trim();
+  }
+
+  match(operator: string): boolean {
+    this.skipWs();
+    if (this.startsWith(operator)) {
+      this.index += operator.length;
+      return true;
+    }
+    return false;
+  }
+
+  startsWith(operator: string): boolean {
+    return this.text.startsWith(operator, this.index);
+  }
+
+  skipWs(): void {
+    while (this.index < this.text.length && /\s/.test(this.text[this.index])) {
+      this.index += 1;
+    }
+  }
+
+  done(): boolean {
+    return this.index >= this.text.length;
+  }
+}
+
+function supportedAtom(expression: string): boolean {
+  const text = expression.trim();
+  if (!text || text.toLowerCase() === "true") {
+    return true;
+  }
   const argsMatch = /^args\[(\d+)]\s*==\s*(.+)$/.exec(text);
   if (argsMatch) {
     return literalSupported(argsMatch[2]);
@@ -174,7 +314,9 @@ function validateForwardRule(rule: Record<string, unknown>, file: string, suffix
   if (id) ids.add(id);
 
   const domain = textField(rule, "domain");
-  if (!domain) messages.push("forward rule requires domain");
+  const className = textField(rule, "className");
+  if (!domain && !className) messages.push("forward rule requires domain or className");
+  if (className && !textField(rule, "method")) messages.push("method is required");
 
   const forward = rule.forward;
   if (!isPlainObject(forward)) {
@@ -275,6 +417,21 @@ function validateRule(rule: unknown, file: string, suffix: string | null, ids: S
   }
   if (!supportedWhen(rule.when)) {
     messages.push(`unsupported when expression: ${String(rule.when ?? "")}`);
+  }
+  for (const field of ["whenAll", "whenAny"] as const) {
+    const value = rule[field];
+    if (value == null) {
+      continue;
+    }
+    if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
+      messages.push(`${field} must be an array of strings`);
+      continue;
+    }
+    for (const expr of value as string[]) {
+      if (!supportedWhen(expr)) {
+        messages.push(`unsupported ${field} expression: ${expr}`);
+      }
+    }
   }
   if (messages.length > 0) {
     errors.push({ file, id: id || suffix, message: messages.join("; ") });

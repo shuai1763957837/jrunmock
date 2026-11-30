@@ -65,3 +65,14 @@ describe("mock-agent attach launch args", () => {
     expect(args).not.toContain(LAUNCHER_MAIN);
   });
 });
+
+describe("mock-agent default control port", () => {
+  it("uses 18663 + pid % 1000 and skips the web console port 18680", () => {
+    expect(__testing.resolvePort(1)).toBe(18664);
+    expect(__testing.resolvePort(17)).toBe(18681);
+    expect(__testing.resolvePort(1017)).toBe(18681);
+    expect(__testing.resolvePort(217)).toBe(18880);
+    expect(__testing.resolvePort(999)).toBe(19662);
+    expect(__testing.resolvePort(4321, 19003)).toBe(19003);
+  });
+});

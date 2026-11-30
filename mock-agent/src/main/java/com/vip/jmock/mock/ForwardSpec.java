@@ -20,16 +20,21 @@ public final class ForwardSpec {
     private final CliDiscoverySpec cliDiscovery;  // optional: CLI discovery config for saturn mode
     private final String jobClass;       // optional: saturn-direct mode, target Saturn job class
     private final String jobName;        // optional: saturn-direct mode, target Saturn job name
+    private final String jobParameter;   // optional: SaturnJobExecutionContext.jobParameter
 
     ForwardSpec(String host, int port, int timeoutMs, String onError, String channel, String ospInterface) {
-        this(host, port, timeoutMs, onError, channel, ospInterface, "osp", null, null, null);
+        this(host, port, timeoutMs, onError, channel, ospInterface, "osp", null, null, null, null);
     }
 
     ForwardSpec(String host, int port, int timeoutMs, String onError, String channel, String ospInterface, String mode, CliDiscoverySpec cliDiscovery) {
-        this(host, port, timeoutMs, onError, channel, ospInterface, mode, cliDiscovery, null, null);
+        this(host, port, timeoutMs, onError, channel, ospInterface, mode, cliDiscovery, null, null, null);
     }
 
     ForwardSpec(String host, int port, int timeoutMs, String onError, String channel, String ospInterface, String mode, CliDiscoverySpec cliDiscovery, String jobClass, String jobName) {
+        this(host, port, timeoutMs, onError, channel, ospInterface, mode, cliDiscovery, jobClass, jobName, null);
+    }
+
+    ForwardSpec(String host, int port, int timeoutMs, String onError, String channel, String ospInterface, String mode, CliDiscoverySpec cliDiscovery, String jobClass, String jobName, String jobParameter) {
         this.host = host;
         this.port = port;
         this.timeoutMs = timeoutMs;
@@ -40,6 +45,7 @@ public final class ForwardSpec {
         this.cliDiscovery = cliDiscovery;
         this.jobClass = jobClass;
         this.jobName = jobName;
+        this.jobParameter = jobParameter;
     }
 
     public String getHost() {
@@ -88,6 +94,10 @@ public final class ForwardSpec {
 
     public String getJobName() {
         return jobName;
+    }
+
+    public String getJobParameter() {
+        return jobParameter;
     }
 
     public boolean isFallbackOnError() {

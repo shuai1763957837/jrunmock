@@ -54,7 +54,7 @@ public final class RuleLoader {
         for (Path file : files) {
             loadFile(file, rules, errors, ids);
         }
-        return new RuleLoadResult(rules, errors);
+        return new RuleLoadResult(RuleStateStore.apply(scriptDir, rules), errors);
     }
 
     private void loadFile(Path file, List<MockRule> rules, List<RuleError> errors, Set<String> ids) {
@@ -127,7 +127,9 @@ public final class RuleLoader {
         if (behaviorCount == 0) {
             validation.add("one of returns, throws, script, cli, or forward is required");
         }
-        if (!WhenMatcher.isSupported(when)) {
+        List<String> whenAll = expressionList(node, "whenAll", validation);
+        List<String> whenAny = expressionList(node, "whenAny", validation);
+        if (!WhenMatcher.isSupported(when, whenAll, whenAny)) {
             validation.add("unsupported when expression: " + when);
         }
 
@@ -136,7 +138,7 @@ public final class RuleLoader {
             return;
         }
 
-        rules.add(new MockRule(id, className, method, parameterTypes, when, returns, throwsSpec, script, null, forward, cli, returnType, enabled, priority, maxHits));
+        rules.add(new MockRule(id, className, method, parameterTypes, when, returns, throwsSpec, script, null, forward, cli, returnType, enabled, priority, maxHits, whenAll, whenAny));
     }
 
     private void parseForwardRule(Path file, JsonNode node, String suffix, String id, boolean enabled, int priority, int maxHits, List<MockRule> rules, List<RuleError> errors, List<String> validation) {
@@ -148,11 +150,28 @@ public final class RuleLoader {
         CliDiscoverySpec cliDiscovery = cliDiscoverySpec(node.get("cliDiscovery"), validation);
         ForwardSpec forward = forwardSpec(node.get("forward"), validation, mode, cliDiscovery);
 
-        if (domain == null || domain.trim().isEmpty()) {
-            validation.add("forward rule requires domain");
+        String className = text(node, "className", null);
+        String method = text(node, "method", null);
+        String when = text(node, "when", "");
+        List<String> parameterTypes = strings(node.get("parameterTypes"), "parameterTypes", validation);
+        boolean hasDomain = domain != null && !domain.trim().isEmpty();
+        boolean hasClassName = className != null && !className.trim().isEmpty();
+        if (!hasDomain && !hasClassName) {
+            validation.add("forward rule requires domain or className");
+        }
+        if (hasClassName) {
+            requireText("method", method, validation);
+        }
+        if (!hasDomain) {
+            domain = null;
         }
         if (forward == null) {
             validation.add("forward rule requires a forward target");
+        }
+        List<String> whenAll = expressionList(node, "whenAll", validation);
+        List<String> whenAny = expressionList(node, "whenAny", validation);
+        if (!WhenMatcher.isSupported(when, whenAll, whenAny)) {
+            validation.add("unsupported when expression: " + when);
         }
 
         if (!validation.isEmpty()) {
@@ -160,7 +179,7 @@ public final class RuleLoader {
             return;
         }
 
-        rules.add(new MockRule(id, null, null, Collections.<String>emptyList(), "", null, null, null, domain, forward, null, null, enabled, priority, maxHits));
+        rules.add(new MockRule(id, className, method, parameterTypes, when, null, null, null, domain, forward, null, null, enabled, priority, maxHits, whenAll, whenAny));
     }
 
     private static ForwardSpec forwardSpec(JsonNode node, List<String> errors) {
@@ -203,6 +222,7 @@ public final class RuleLoader {
         // saturn-direct mode: jobClass/jobName carried inline, no cliDiscovery needed
         String jobClass = text(node, "jobClass", null);
         String jobName = text(node, "jobName", null);
+        String jobParameter = text(node, "jobParameter", null);
         if ("saturn-direct".equals(forwardMode)) {
             if (jobClass == null || jobClass.trim().isEmpty()) {
                 errors.add("saturn-direct mode requires forward.jobClass");
@@ -211,7 +231,7 @@ public final class RuleLoader {
         if (!errors.isEmpty()) {
             return null;
         }
-        return new ForwardSpec(host, port, timeoutMs, onError, channel, ospInterface, forwardMode, effectiveDiscovery, jobClass, jobName);
+        return new ForwardSpec(host, port, timeoutMs, onError, channel, ospInterface, forwardMode, effectiveDiscovery, jobClass, jobName, jobParameter);
     }
 
     private static CliDiscoverySpec cliDiscoverySpec(JsonNode node, List<String> errors) {
@@ -296,7 +316,13 @@ public final class RuleLoader {
             return null;
         }
         int timeoutMs = integer(node, "timeoutMs", MockScriptSpec.DEFAULT_TIMEOUT_MS, errors);
-        return new MockScriptSpec(mvel, timeoutMs);
+        String onTimeout = text(node, "onTimeout", MockScriptSpec.DEFAULT_ON_TIMEOUT);
+        if (!"throw".equals(onTimeout) && !"fallback".equals(onTimeout) && !"return".equals(onTimeout)) {
+            errors.add("script.onTimeout must be 'throw', 'fallback', or 'return'");
+            onTimeout = MockScriptSpec.DEFAULT_ON_TIMEOUT;
+        }
+        JsonNode onTimeoutReturns = node.get("onTimeoutReturns");
+        return new MockScriptSpec(mvel, timeoutMs, onTimeout, onTimeoutReturns);
     }
 
     private static List<String> strings(JsonNode node, String field, List<String> errors) {
@@ -348,6 +374,30 @@ public final class RuleLoader {
         }
     }
 
+    private static List<String> expressionList(JsonNode node, String field, List<String> validation) {
+        JsonNode value = node.get(field);
+        if (value == null || value.isNull()) {
+            return Collections.emptyList();
+        }
+        if (!value.isArray()) {
+            validation.add(field + " must be an array of strings");
+            return Collections.emptyList();
+        }
+        List<String> out = new ArrayList<String>();
+        for (JsonNode item : value) {
+            if (!item.isTextual()) {
+                validation.add(field + " entries must be strings");
+                continue;
+            }
+            String expr = item.asText();
+            if (!WhenMatcher.isSupported(expr)) {
+                validation.add("unsupported " + field + " expression: " + expr);
+            }
+            out.add(expr);
+        }
+        return out;
+    }
+
     private static String join(List<String> values) {
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < values.size(); i++) {
@@ -370,3 +420,4 @@ public final class RuleLoader {
         return path == null ? null : path.toString();
     }
 }
+

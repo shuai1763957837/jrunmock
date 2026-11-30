@@ -3,6 +3,7 @@ package com.vip.jmock.mock;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import net.bytebuddy.agent.builder.AgentBuilder;
+import net.bytebuddy.agent.builder.ResettableClassFileTransformer;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.dynamic.DynamicType;
 import net.bytebuddy.asm.Advice;
@@ -15,9 +16,11 @@ import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static net.bytebuddy.matcher.ElementMatchers.isMethod;
+import static net.bytebuddy.matcher.ElementMatchers.isStatic;
 import static net.bytebuddy.matcher.ElementMatchers.isSynthetic;
 import static net.bytebuddy.matcher.ElementMatchers.is;
 import static net.bytebuddy.matcher.ElementMatchers.nameStartsWith;
@@ -34,12 +37,17 @@ public final class JmMockAgent {
     private static final RuleRegistry REGISTRY = new RuleRegistry();
     private static final MockMetrics METRICS = new MockMetrics();
     private static final TypeMatchCache TYPE_MATCH_CACHE = new TypeMatchCache();
+    private static final Set<String> INSTRUMENTED = ConcurrentHashMap.newKeySet();
     private static final ProviderRegistry PROVIDER_REGISTRY = new ProviderRegistry();
     private static final AtomicBoolean INSTALLED = new AtomicBoolean(false);
     private static volatile MockRuntime runtime;
     private static volatile MockHttpServer httpServer;
     private static volatile Instrumentation activeInstrumentation;
     private static volatile boolean debug;
+    private static volatile boolean SCRIPT_MODE;
+    private static volatile AgentBuilder ACTIVE_BUILDER;
+    private static volatile ResettableClassFileTransformer mockTransformer;
+    private static volatile ResettableClassFileTransformer springTransformer;
 
     private JmMockAgent() {
     }
@@ -86,6 +94,73 @@ public final class JmMockAgent {
         return TYPE_MATCH_CACHE;
     }
 
+    /** mockReply 纯 JSON 返回体要拦全 JVM 类时置位；开关变化时对已加载候选类重织。 */
+    static void setScriptMode(boolean enabled) {
+        if (SCRIPT_MODE == enabled) {
+            return;
+        }
+        SCRIPT_MODE = enabled;
+        if (!enabled) {
+            TYPE_MATCH_CACHE.clear();
+        }
+        retransformActiveRules();
+    }
+
+    static boolean isScriptMode() {
+        return SCRIPT_MODE;
+    }
+
+    static RetransformResult notifyRulesChanged() {
+        TYPE_MATCH_CACHE.clear();
+        return retransformActiveRules();
+    }
+
+    static void shutdownAgent() {
+        synchronized (LOCK) {
+            SCRIPT_MODE = false;
+            MockReplyRuleRegistry.clearLocals();
+            REGISTRY.reset();
+            METRICS.clear();
+            TYPE_MATCH_CACHE.clear();
+            try {
+                resetInstalledTransformers();
+            } catch (Throwable e) {
+                logPhase("transformer reset FAILED", stackTraceOf(e));
+            }
+            INSTRUMENTED.clear();
+            if (httpServer != null) {
+                httpServer.stop();
+                httpServer = null;
+            }
+            MockScriptEvaluator.shutdown();
+            INSTALLED.set(false);
+        }
+    }
+
+    private static void resetInstalledTransformers() {
+        Instrumentation instrumentation = activeInstrumentation;
+        if (instrumentation == null) {
+            mockTransformer = null;
+            springTransformer = null;
+            ACTIVE_BUILDER = null;
+            return;
+        }
+        if (mockTransformer != null) {
+            mockTransformer.reset(instrumentation, AgentBuilder.RedefinitionStrategy.RETRANSFORMATION);
+            mockTransformer = null;
+        }
+        if (springTransformer != null) {
+            springTransformer.reset(instrumentation, AgentBuilder.RedefinitionStrategy.RETRANSFORMATION);
+            springTransformer = null;
+        }
+        ACTIVE_BUILDER = null;
+    }
+
+    /** 纯 JSON 模式下除 jmock 自身与 JDK 之外，所有已加载类都要挂拦截，构造也包括在内。 */
+    private static boolean shouldTransformAllInstances() {
+        return SCRIPT_MODE && runtime != null;
+    }
+
     public static ProviderRegistry providerRegistry() {
         return PROVIDER_REGISTRY;
     }
@@ -117,6 +192,8 @@ public final class JmMockAgent {
         int failed = 0;
         int proxyRetransformed = 0;
         List<String> failedClasses = new ArrayList<String>();
+        // 无参 retransformClasses() 是空操作；一次传入全部已加载类又会在单个 CGLIB
+        // 失败时整批中止。改为逐类重织：当前应织入的类，以及曾经织入、现在要恢复原字节码的类。
         for (Class<?> loaded : instrumentation.getAllLoadedClasses()) {
             if (loaded == null || loaded.isArray() || loaded.isPrimitive()) {
                 continue;
@@ -131,12 +208,16 @@ public final class JmMockAgent {
                 skipped++;
                 continue;
             }
-            if (!should) {
+            boolean wasInstrumented = INSTRUMENTED.contains(loaded.getName());
+            if (!should && !wasInstrumented) {
                 continue;
             }
             try {
                 instrumentation.retransformClasses(loaded);
                 retransformed++;
+                if (!should) {
+                    INSTRUMENTED.remove(loaded.getName());
+                }
             } catch (Throwable e) {
                 failed++;
                 failedClasses.add(loaded.getName());
@@ -196,7 +277,8 @@ public final class JmMockAgent {
             AgentArgs args = AgentArgs.parse(rawArgs);
             activeInstrumentation = instrumentation;
             debug = args.debug;
-            logPhase("args parsed", "scriptDir=" + args.scriptDir + " port=" + args.port + " debug=" + args.debug);
+            MockScriptEvaluator.configurePoolSize(args.scriptPoolSize);
+            logPhase("args parsed", "scriptDir=" + args.scriptDir + " port=" + args.port + " debug=" + args.debug + " scriptPoolSize=" + MockScriptEvaluator.poolSize());
 
             RuleLoader loader = new RuleLoader(OBJECT_MAPPER);
             StatusWriter statusWriter = new StatusWriter(OBJECT_MAPPER, args.statusFile);
@@ -224,14 +306,14 @@ public final class JmMockAgent {
             // Phase 2: Install ByteBuddy transformer
             if (INSTALLED.compareAndSet(false, true)) {
                 try {
-                    installTransformer(instrumentation);
+                    ACTIVE_BUILDER = installTransformer(instrumentation);
                     logPhase("transformer", "installed with RETRANSFORMATION");
                 } catch (Throwable t) {
                     INSTALLED.set(false);
                     logPhase("transformer FAILED", stackTraceOf(t));
                 }
                 try {
-                    installSpringContextCapture(instrumentation);
+                    installSpringContextCapture(instrumentation, ACTIVE_BUILDER);
                     logPhase("spring-capture", "installed");
                 } catch (Throwable t) {
                     logPhase("spring-capture FAILED", stackTraceOf(t));
@@ -278,8 +360,8 @@ public final class JmMockAgent {
         }
     }
 
-    private static void installTransformer(Instrumentation instrumentation) {
-        new AgentBuilder.Default()
+    private static AgentBuilder installTransformer(Instrumentation instrumentation) {
+        AgentBuilder builder = new AgentBuilder.Default()
                 .disableClassFormatChanges()
                 .ignore(nameStartsWith("net.bytebuddy.")
                         .or(nameStartsWith("com.vip.jmock.mock."))
@@ -292,7 +374,7 @@ public final class JmMockAgent {
                 .type(new AgentBuilder.RawMatcher() {
                     @Override
                     public boolean matches(TypeDescription typeDescription, ClassLoader classLoader, JavaModule module, Class<?> classBeingRedefined, ProtectionDomain protectionDomain) {
-                        return shouldTransform(typeDescription.getName());
+                        return shouldTransformAllInstances() || shouldTransform(typeDescription.getName());
                     }
                 })
                 .transform(new AgentBuilder.Transformer() {
@@ -301,19 +383,33 @@ public final class JmMockAgent {
                         String name = typeDescription.getName();
                         try {
                             Advice.WithCustomMapping adviceMapping = Advice.withCustomMapping();
+                            boolean scriptMode = SCRIPT_MODE;
                             builder = builder
                                     .visit(adviceMapping
                                             .to(MockInterceptor.class)
                                             .on(isMethod()
+                                                    .and(not(isStatic()))
                                                     .and(not(isSynthetic()))
                                                     .and(not(nameStartsWith("CGLIB$")))
                                                     .and(returns(not(is(void.class))))))
                                     .visit(adviceMapping
                                             .to(VoidMockInterceptor.class)
                                             .on(isMethod()
+                                                    .and(not(isStatic()))
                                                     .and(not(isSynthetic()))
                                                     .and(not(nameStartsWith("CGLIB$")))
                                                     .and(returns(is(void.class)))));
+                            if (scriptMode) {
+                                // mockReply 期间：所有实例方法（含 void）交 ScopedMockInterceptor 作答，
+                                // 没有调用方规则时 enter 返回 null、照旧走原逻辑
+                                builder = builder
+                                        .visit(adviceMapping
+                                                .to(ScopedMockInterceptor.class)
+                                                .on(isMethod()
+                                                        .and(not(isStatic()))
+                                                        .and(not(isSynthetic()))
+                                                        .and(not(nameStartsWith("CGLIB$")))));
+                            }
                             return builder;
                         } catch (Throwable t) {
                             logPhase("transform-ERROR", name + ": " + t.getClass().getName() + ": " + t.getMessage());
@@ -324,6 +420,7 @@ public final class JmMockAgent {
                 .with(new AgentBuilder.Listener.Adapter() {
                     @Override
                     public void onTransformation(TypeDescription typeDescription, ClassLoader classLoader, JavaModule module, boolean loaded, DynamicType dynamicType) {
+                        INSTRUMENTED.add(typeDescription.getName());
                         logPhase("transformed", typeDescription.getName() + " loaded=" + loaded);
                     }
 
@@ -332,8 +429,9 @@ public final class JmMockAgent {
                         logPhase("transform-error", typeName + " loaded=" + loaded + " error=" + throwable.getMessage());
                     }
                 })
-                .with(AgentBuilder.RedefinitionStrategy.RETRANSFORMATION)
-                .installOn(instrumentation);
+                .with(AgentBuilder.RedefinitionStrategy.RETRANSFORMATION);
+        mockTransformer = builder.installOn(instrumentation);
+        return builder;
     }
 
     // ── Spring context passive capture ──────────────────────────────
@@ -343,8 +441,8 @@ public final class JmMockAgent {
     // Advice writes the first observed ApplicationContext into SpringContextBridge;
     // afterwards the gate flips off and the advice degrades to one volatile read.
 
-    private static void installSpringContextCapture(Instrumentation instrumentation) {
-        new AgentBuilder.Default()
+    private static void installSpringContextCapture(Instrumentation instrumentation, AgentBuilder outer) {
+        springTransformer = new AgentBuilder.Default()
                 .disableClassFormatChanges()
                 .with(new AgentBuilder.Listener.Adapter() {
                     @Override
@@ -386,14 +484,31 @@ public final class JmMockAgent {
                 })
                 .with(AgentBuilder.RedefinitionStrategy.RETRANSFORMATION)
                 .installOn(instrumentation);
+        // mock transformer is already installed in installTransformer; do not install it a second time.
     }
 
     // ── shouldTransform — name-based pre-filter (called during class load / retransform) ──
 
-    private static boolean shouldTransform(String className) {
+    static boolean shouldTransform(String className) {
+        return shouldTransform(className, REGISTRY.list());
+    }
+
+    static boolean shouldTransform(String className, List<MockRule> rules) {
         String effectiveName = isCglibProxy(className) ? cglibOriginalName(className) : null;
-        for (MockRule rule : REGISTRY.list()) {
+        for (MockRule rule : rules) {
+            if (!rule.isEnabled()) {
+                continue;
+            }
             if (rule.isForward()) {
+                if (rule.getClassName() != null) {
+                    if (className.equals(rule.getClassName())) {
+                        return true;
+                    }
+                    if (effectiveName != null && effectiveName.equals(rule.getClassName())) {
+                        return true;
+                    }
+                    continue;
+                }
                 if (shouldTransformForward(className, rule)) {
                     return true;
                 }
@@ -412,10 +527,31 @@ public final class JmMockAgent {
         return false;
     }
 
+    /** 纯 JSON 模式重扫已加载类时要排除的类，与 transformer 的 ignore 保持一致。 */
+    private static boolean isScriptModeCandidate(String className, ClassLoader classLoader) {
+        if (className == null || className.startsWith("net.bytebuddy.")
+                || className.startsWith("com.vip.jmock.mock.")
+                || className.startsWith("com.fasterxml.jackson.")
+                || className.startsWith("com.alibaba.fastjson.")
+                || className.startsWith("java.")
+                || className.startsWith("javax.")
+                || className.startsWith("jdk.")
+                || className.startsWith("sun.")) {
+            return false;
+        }
+        return classLoader != null;
+    }
+
     private static boolean shouldTransform(Class<?> clazz) {
+        if (shouldTransformAllInstances()) {
+            return isScriptModeCandidate(clazz.getName(), clazz.getClassLoader());
+        }
         String className = clazz.getName();
         String effectiveName = isCglibProxy(className) ? cglibOriginalName(className) : null;
         for (MockRule rule : REGISTRY.list()) {
+            if (!rule.isEnabled()) {
+                continue;
+            }
             if (rule.isForward()) {
                 // saturn-direct rules carry an explicit className (pointcut moved to the
                 // producer class); match it exactly like a mock rule, bypassing domain/pointcut.
@@ -446,18 +582,9 @@ public final class JmMockAgent {
         return false;
     }
 
-    /** Checks whether the given original class name matches any rule (no CGLIB recursion). */
+    /** Checks whether the given original class name matches any enabled rule (no CGLIB recursion). */
     private static boolean shouldTransformByOriginalName(String originalName) {
-        for (MockRule rule : REGISTRY.list()) {
-            if (rule.isForward()) {
-                if (shouldTransformForward(originalName, rule)) {
-                    return true;
-                }
-            } else if (originalName.equals(rule.getClassName())) {
-                return true;
-            }
-        }
-        return false;
+        return shouldTransform(originalName);
     }
 
     private static boolean shouldTransformForward(String className, MockRule rule) {
@@ -500,3 +627,4 @@ public final class JmMockAgent {
         return false;
     }
 }
+
