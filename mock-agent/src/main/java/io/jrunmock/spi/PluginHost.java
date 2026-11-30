@@ -150,12 +150,12 @@ public final class PluginHost {
 
     public static String unsupportedModeMessage(String mode) {
         return "forward mode '" + mode + "' is not supported by the loaded plugins; "
-                + "install jrunmock-plugin-vip (or another plugin that registers this mode)";
+                + "install a jrunmock plugin that registers this mode)";
     }
 
     public static String missingDomainMatcherMessage() {
         return "forward rules with a domain require a type-matcher plugin; "
-                + "install jrunmock-plugin-vip";
+                + "install a jrunmock plugin that can match this rule";
     }
 
     public static boolean hasTypeMatcher(io.jrunmock.MockRule rule) {

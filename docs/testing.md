@@ -35,7 +35,7 @@ npm test
 - `/shutdown` 停止 HTTP 并重置织入，控制口不再可访问。
 - `SCRIPT_MODE` 在 mockReply 会话结束（`clear()`）、`/reset` 与 `/shutdown` 时关闭，不只清 ThreadLocal。
 - `/reload`、`/reset`、`/disable`、`/enable` 会清空 TypeMatchCache。
-- 无 domain、有 className 的 saturn-direct / localcall 转发规则能被类加载名称匹配器织入；`kind=forward` 在提供 className 时不再强制 domain。
+- 无 domain、有 className 的 localcall / peer 转发规则能被类加载名称匹配器织入；`kind=forward` 在提供 className 时不再强制 domain。
 - 命中次数在作答成功后计入；脚本失败、反序列化失败、forward/cli 出错放行时回滚。
 - 默认控制口为 `18663 + pid % 1000`，等于 Web 默认口 `18680` 时改用 `18681`；绑定失败则顺延，状态文件写入实际端口。
 - 脚本超时线程池保持无界队列；`cancel(true)` 只保证调用按时返回，不保证后台脚本已停止。
@@ -43,5 +43,5 @@ npm test
 - mockReply 按方法真实返回类型造值；抛异常走 `MockRuntime.createThrowable`，不再反射私有方法。
 - `/enable`、`/disable`、`/delete` 写入脚本目录 `.jmock-rule-state.json`，`/reload` 后仍然生效；磁盘 `.mock.json` 不被 `/delete` 删除。`~/.jmock/mock-agent-<pid>.json` 仍只保存 attach 状态。
 - `when` 支持 `&&` / `||` 与括号组合；`whenAll` / `whenAny` 为 JSON 扩展字段。MVEL 脚本变量表含 `instance` / `self`。
-- `jm localcall enable --channel` 必须由调用方提供 `--class-name` 与 `--method`，不再写死某个 Producer。
+- `jrunmock localcall enable --channel` 必须由调用方提供 `--class-name` 与 `--method`，不再写死某个 Producer。
 - agent jar 优先 `JM_MOCK_AGENT_JAR`，其次打包的 `mock-agent/target/jrunmock-agent.jar`，最后才是未跟踪的 `vendor/jrunmock-agent/jrunmock-agent.jar`。

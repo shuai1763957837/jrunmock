@@ -4,7 +4,7 @@ package io.jrunmock;
  * Static holder for the provider-side Spring {@code ApplicationContext}. The context is
  * captured passively inside the target JVM by {@link SpringContextCaptureAdvice} (first
  * bean resolution or servlet request after attach), then read by the {@code /invoke}
- * endpoint on every forwarded call. {@code jm localcall enable} polls {@code /health}
+ * endpoint on every forwarded call. {@code jrunmock localcall enable} polls {@code /health}
  * to confirm availability.
  *
  * <p>The context is stored as {@code Object} to avoid a compile-time dependency on Spring —

@@ -6,7 +6,6 @@ export const DEFAULT_STATE_DIR = "~/.jrunmock";
 export const LEGACY_STATE_DIR = "~/.jmock";
 export const DEFAULT_CLI_BRIDGE_PORT = 37042;
 export const DEFAULT_SPRING_CAPTURE_TIMEOUT_SECONDS = 30;
-export const DEFAULT_SATURN_FLOW_COMMAND = "curl-flow flow job_getJobsByChannel channel={{channel}}";
 export const EXIT_CODE_OK = 0;
 export const EXIT_CODE_ENV_ERROR = 2;
 export const EXIT_CODE_PROCESS_ERROR = 3;

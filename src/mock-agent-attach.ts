@@ -33,7 +33,6 @@ export const LEGACY_PACKAGED_MOCK_AGENT_JAR = path.join("mock-agent", "target", 
 /** Local fallback only; not published in the npm package. */
 export const VENDOR_MOCK_AGENT_JAR = path.join("vendor", "jrunmock-agent", "jrunmock-agent.jar");
 export const LEGACY_VENDOR_MOCK_AGENT_JAR = path.join("vendor", "jmock-agent", "jmock-agent.jar");
-export const PACKAGED_VIP_PLUGIN_JAR = path.join("jrunmock-plugin-vip", "target", "jrunmock-plugin-vip.jar");
 
 export function resolveMockAgentJarCandidates(packageRoot: string, configured?: string | null): string[] {
   const candidates = [
@@ -63,12 +62,39 @@ export function selectMockAgentJar(candidates: string[], exists: (candidate: str
 }
 
 export function resolvePluginJars(packageRoot = path.resolve(__dirname, "..")): string[] {
-  const configured = process.env.JRUNMOCK_PLUGIN_JAR || process.env.JM_PLUGIN_JAR;
-  const candidates = [
-    configured?.trim() ? configured.trim() : "",
-    path.resolve(packageRoot, PACKAGED_VIP_PLUGIN_JAR),
-  ].filter(Boolean);
-  return candidates.filter((candidate) => fs.existsSync(candidate));
+  const found: string[] = [];
+  const configured = (process.env.JRUNMOCK_PLUGIN_JAR || process.env.JM_PLUGIN_JAR || "").trim();
+  if (configured) {
+    found.push(configured);
+  }
+  const pluginsDir = path.join(packageRoot, "plugins");
+  if (fs.existsSync(pluginsDir)) {
+    for (const name of fs.readdirSync(pluginsDir)) {
+      if (name.endsWith(".jar")) {
+        found.push(path.resolve(pluginsDir, name));
+      }
+    }
+  }
+  try {
+    for (const entry of fs.readdirSync(packageRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !entry.name.startsWith("jrunmock-plugin-")) {
+        continue;
+      }
+      const targetDir = path.join(packageRoot, entry.name, "target");
+      if (!fs.existsSync(targetDir)) {
+        continue;
+      }
+      for (const name of fs.readdirSync(targetDir)) {
+        if (name.endsWith(".jar") && !name.endsWith("-sources.jar") && !name.endsWith("-javadoc.jar") && !name.includes("original")) {
+          found.push(path.resolve(targetDir, name));
+        }
+      }
+    }
+  } catch {
+    // package root may be unreadable in tests
+  }
+  const existing = found.filter((candidate) => fs.existsSync(candidate));
+  return [...new Set(existing)];
 }
 
 export function resolveMockAgentJar(): string {

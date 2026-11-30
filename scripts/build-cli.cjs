@@ -20,8 +20,10 @@ function mvnCommand() {
 
 function buildJava() {
   const modules = ["mock-agent"];
-  if (fs.existsSync(path.join("jrunmock-plugin-vip", "pom.xml"))) {
-    modules.push("jrunmock-plugin-vip");
+  for (const entry of fs.readdirSync(".")) {
+    if (entry.startsWith("jrunmock-plugin-") && fs.existsSync(path.join(entry, "pom.xml"))) {
+      modules.push(entry);
+    }
   }
   const args = ["-q", "-f", "pom.xml", "-pl", modules.join(","), "-am", "package", "-DskipTests"];
   run(mvnCommand(), args);
@@ -29,16 +31,19 @@ function buildJava() {
 
 function buildNode() {
   run("npx", ["tsup", "src/cli.ts", "--format", "cjs", "--target", "node20", "--out-dir", "dist", "--clean"]);
-  const pluginEntry = path.join("jrunmock-plugin-vip", "cli", "index.ts");
-  if (fs.existsSync(pluginEntry)) {
+  const pluginEntries = fs.readdirSync(".").filter((entry) => (
+    entry.startsWith("jrunmock-plugin-") && fs.existsSync(path.join(entry, "cli", "index.ts"))
+  ));
+  if (pluginEntries.length > 0) {
     fs.mkdirSync(path.join("dist", "plugins"), { recursive: true });
-    run("npx", ["tsup", pluginEntry, "--format", "cjs", "--target", "node20", "--out-dir", "dist/plugins", "--out-extension", ".js=js"]);
-    const built = fs.readdirSync(path.join("dist", "plugins")).filter((name) => name.endsWith(".js"));
-    const indexJs = path.join("dist", "plugins", "index.js");
-    if (fs.existsSync(indexJs)) {
-      fs.copyFileSync(indexJs, path.join("dist", "plugins", "vip.js"));
-    } else if (built.length === 1) {
-      fs.copyFileSync(path.join("dist", "plugins", built[0]), path.join("dist", "plugins", "vip.js"));
+    for (const entry of pluginEntries) {
+      const pluginEntry = path.join(entry, "cli", "index.ts");
+      const outName = entry.replace(/^jrunmock-plugin-/, "") + ".js";
+      run("npx", ["tsup", pluginEntry, "--format", "cjs", "--target", "node20", "--out-dir", "dist/plugins", "--out-extension", ".js=js"]);
+      const indexJs = path.join("dist", "plugins", "index.js");
+      if (fs.existsSync(indexJs)) {
+        fs.copyFileSync(indexJs, path.join("dist", "plugins", outName));
+      }
     }
   }
   run(process.execPath, [path.join("scripts", "copy-web-assets.cjs")]);

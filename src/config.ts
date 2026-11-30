@@ -5,7 +5,6 @@ import path from "node:path";
 import {
   DEFAULT_ATTACH_TIMEOUT_SECONDS,
   DEFAULT_ENCODING,
-  DEFAULT_SATURN_FLOW_COMMAND,
   DEFAULT_STATE_DIR,
   LEGACY_STATE_DIR,
   DEFAULT_TIMEOUT_SECONDS,
@@ -65,7 +64,6 @@ export class Settings {
   mock_script_dir: string;
   mock_port: number;
   web_port: number;
-  saturn_flow_command: string;
 
   constructor() {
     this.encoding = readEnvValue(["JRUNMOCK_ENCODING", "JM_ENCODING"], DEFAULT_ENCODING);
@@ -83,10 +81,6 @@ export class Settings {
     this.mock_script_dir = readEnvValue(["JRUNMOCK_SCRIPT_DIR", "JM_MOCK_SCRIPT_DIR"], path.join(process.cwd(), "mock-scripts"));
     this.mock_port = Number.parseInt(readEnvValue(["JRUNMOCK_PORT", "JM_MOCK_PORT"], "0"), 10);
     this.web_port = Number.parseInt(readEnvValue(["JRUNMOCK_WEB_PORT", "JM_WEB_PORT"], String(DEFAULT_WEB_PORT)), 10);
-    this.saturn_flow_command = readEnvValue(
-      ["JRUNMOCK_SATURN_FLOW_COMMAND", "JM_SATURN_FLOW_COMMAND"],
-      DEFAULT_SATURN_FLOW_COMMAND,
-    );
   }
 
   resolveStateDir(): string {
@@ -109,15 +103,6 @@ export class Settings {
     return path.join(this.resolveStateDir(), "projects", project);
   }
 
-  /**
-   * Resolve the saturn flow discovery command for the given channel.
-   * The command template may contain `{{channel}}` which is interpolated to the
-   * channel value. Executed via PATH lookup (default `curl-flow`), not a hardcoded
-   * framework path. Override with JM_SATURN_FLOW_COMMAND env var.
-   */
-  resolveSaturnFlowCommand(channel: string): string {
-    return this.saturn_flow_command.replaceAll("{{channel}}", channel);
-  }
 }
 
 export const settings = new Settings();

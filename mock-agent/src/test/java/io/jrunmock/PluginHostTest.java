@@ -31,7 +31,7 @@ class PluginHostTest {
     void unknownForwardModeIsRejectedUntilAPluginRegistersIt() {
         ForwardSpec spec = new ForwardSpec("127.0.0.1", 18900, 10000, "throw", "bean", "osp", null, null);
         assertFalse(PluginHost.isForwardModeSupported(spec));
-        assertTrue(PluginHost.unsupportedModeMessage("osp").contains("jrunmock-plugin-vip"));
+        assertTrue(PluginHost.unsupportedModeMessage("osp").contains("plugin"));
     }
 
     @Test
@@ -45,7 +45,7 @@ class PluginHostTest {
                 + "}\n").getBytes("UTF-8"));
         RuleLoadResult result = new RuleLoader(new com.fasterxml.jackson.databind.ObjectMapper()).load(dir);
         assertFalse(result.isValid());
-        assertTrue(result.getErrors().get(0).getMessage().contains("jrunmock-plugin-vip"));
+        assertTrue(result.getErrors().get(0).getMessage().contains("plugin"));
     }
 
     @Test
@@ -67,7 +67,7 @@ class PluginHostTest {
         RuleLoadResult result = new RuleLoader(new com.fasterxml.jackson.databind.ObjectMapper()).load(dir);
         assertFalse(result.isValid());
         String message = result.getErrors().get(0).getMessage();
-        assertTrue(message.contains("saturn-direct") || message.contains("jrunmock-plugin-vip"), message);
+        assertTrue(message.contains("saturn-direct") || message.contains("plugin"), message);
     }
 
     @Test

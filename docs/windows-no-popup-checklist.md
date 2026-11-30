@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This checklist is used to verify that `jm` does not create extra black console windows on Windows when it starts child processes.
+This checklist is used to verify that `jrunmock` does not create extra black console windows on Windows when it starts child processes.
 
 ## What The Script Checks
 
@@ -16,7 +16,7 @@ It will:
 
 1. Compile `ObserveDemo.java`
 2. Start `ObserveDemo` in the background
-3. Run these `jm` commands:
+3. Run these `jrunmock` commands:
    - `help --format text`
    - `list`
    - `daemon-ping`

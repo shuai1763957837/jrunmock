@@ -50,14 +50,14 @@ class ForwardTransformMatchTest {
                 null,
                 null,
                 null,
-                "osp-order.vip.vip.com",
+                "order.example.test",
                 new ForwardSpec("127.0.0.1", 9090, 10000, "fallback", "bean", null),
                 null,
                 null,
                 true,
                 100,
                 MockRule.UNLIMITED_MAX_HITS);
-        // Domain heuristics live in jrunmock-plugin-vip; core must not silently match them.
+        // Domain heuristics live in a plugin; core must not silently match them.
         assertFalse(JrunmockAgent.shouldTransform("com.vip.order.OrderClient", Collections.singletonList(rule)));
         assertFalse(JrunmockAgent.shouldTransform("java.net.HttpClient", Collections.singletonList(rule)));
         assertFalse(JrunmockAgent.shouldTransform("com.example.PlainService", Collections.singletonList(rule)));

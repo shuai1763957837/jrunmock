@@ -376,7 +376,7 @@ async function handleWeb(args: string[]): Promise<CommandResult> {
     }
     const payload = {
       success: true,
-      message: "jm web started",
+      message: "jrunmock web started",
       data: {
         host: "127.0.0.1",
         port: started.port,
@@ -401,10 +401,10 @@ async function handleBridge(args: string[]): Promise<CommandResult> {
   } catch (error) {
     return errorPayload(error);
   }
-  process.stdout.write(`jm bridge listening on 127.0.0.1:${bridge.port}\n`);
+  process.stdout.write(`jrunmock bridge listening on 127.0.0.1:${bridge.port}\n`);
   let exitCode = EXIT_CODE_OK;
   const shutdown = (signal: string): void => {
-    process.stdout.write(`jm bridge received ${signal}, shutting down\n`);
+    process.stdout.write(`jrunmock bridge received ${signal}, shutting down\n`);
     bridge.close().then(
       () => {
         process.exitCode = EXIT_CODE_OK;
@@ -433,7 +433,7 @@ export async function executeCli(argv: string[]): Promise<CommandResult> {
   if (first === "help") {
     return {
       exitCode: EXIT_CODE_EXEC_ERROR,
-      output: "jm help 已移除，请使用 jm --help 或 jm <命令> --help",
+      output: "jrunmock help 已移除，请使用 jrunmock --help 或 jrunmock <命令> --help",
     };
   }
   if (first === "list") return await handleList([second, ...rest].filter((item): item is string => item != null));

@@ -28,8 +28,8 @@ export interface CliExecResponse {
 
 /**
  * Splits a command string into file + args, respecting double-quoted segments.
- * e.g. `curl-flow saturn-get_config "id=hello world"`
- *   → { file: "curl-flow", args: ["saturn-get_config", "id=hello world"] }
+ * e.g. `my-tool get_config "id=hello world"`
+ *   → { file: "my-tool", args: ["get_config", "id=hello world"] }
  */
 export function parseCommand(command: string): { file: string; args: string[] } {
   const tokens: string[] = [];

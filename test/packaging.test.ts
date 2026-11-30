@@ -18,10 +18,10 @@ function loadPackageLock(): string {
 }
 
 describe("packaging", () => {
-  it("should expose jrunmock bin and keep jm as an alias", () => {
+  it("should expose jrunmock bin and keep jrunmock as an alias", () => {
     const pkg = loadPackageJson();
     expect(pkg.name).toBe("jrunmock");
-    expect(pkg.bin).toEqual({ jrunmock: "dist/cli.js", jm: "dist/cli.js" });
+    expect(pkg.bin).toEqual({ jrunmock: "dist/cli.js", jrunmock: "dist/cli.js" });
   });
 
   it("should declare build and release-friendly scripts", () => {
@@ -42,7 +42,7 @@ describe("packaging", () => {
     expect(readme).toContain("npm run build");
     expect(readme).toContain("npm test");
     expect(readme).toContain("npm pack");
-    expect(readme).toContain("jm list");
+    expect(readme).toContain("jrunmock list");
   });
 
   it("should package the mock agent jar", () => {
@@ -66,11 +66,11 @@ describe("packaging", () => {
     expect(readme).not.toContain("action: throw");
     expect(readme).not.toContain("exception: java.lang.RuntimeException");
     expect(readme).toContain("-javaagent:mock-agent/target/jrunmock-agent.jar=scriptDir=");
-    expect(readme).toContain("jm mock attach --pid 12345 --script-dir");
-    expect(readme).toContain("jm mock reload --pid 12345");
-    expect(readme).toContain("jm mock list --pid 12345");
-    expect(readme).toContain("jm mock reset --pid 12345");
-    expect(readme).toContain("jm remote-mock --help");
+    expect(readme).toContain("jrunmock mock attach --pid 12345 --script-dir");
+    expect(readme).toContain("jrunmock mock reload --pid 12345");
+    expect(readme).toContain("jrunmock mock list --pid 12345");
+    expect(readme).toContain("jrunmock mock reset --pid 12345");
+    expect(readme).toContain("jrunmock remote-mock --help");
     expect(readme).toContain("远程 JVM 已开放的 JDWP debug 端口");
     expect(readme).toContain("JDK 8-21");
   });

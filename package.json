@@ -5,15 +5,13 @@
   "license": "Apache-2.0",
   "type": "commonjs",
   "bin": {
-    "jrunmock": "dist/cli.js",
-    "jm": "dist/cli.js"
+    "jrunmock": "dist/cli.js"
   },
   "files": [
     "dist",
     "dist/web",
     "dist/plugins",
     "mock-agent/target/jrunmock-agent.jar",
-    "jrunmock-plugin-vip/target/jrunmock-plugin-vip.jar",
     "README.md",
     "LICENSE"
   ],

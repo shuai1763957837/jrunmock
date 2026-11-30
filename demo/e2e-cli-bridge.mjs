@@ -92,7 +92,7 @@ async function main() {
 
   console.log("[e2e] Bridge-only tests complete. Keeping bridge running for JVM attach test...");
   console.log("[e2e] Bridge port:", handle.port);
-  console.log("[e2e] Press Ctrl+C to stop, or run: jm mock attach --pid <PID> --script-dir demo/java-demo --port 37042");
+  console.log("[e2e] Press Ctrl+C to stop, or run: jrunmock mock attach --pid <PID> --script-dir demo/java-demo --port 37042");
 
   // Keep running
   process.on("SIGINT", async () => {

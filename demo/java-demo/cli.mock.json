@@ -1,13 +1,13 @@
 [
   {
-    "id": "cli-saturn-flow",
-    "className": "SaturnFlowDemo",
-    "method": "getJobsByChannel",
+    "id": "cli-echo",
+    "className": "CliMockDemo",
+    "method": "runCommand",
     "parameterTypes": [
       "java.lang.String"
     ],
     "cli": {
-      "command": "curl-flow flow job_getJobsByChannel channel={{args[0]}}",
+      "command": "echo {{args[0]}}",
       "bridgePort": 37042,
       "timeoutMs": 30000,
       "onError": "fallback"

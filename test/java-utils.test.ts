@@ -12,25 +12,25 @@ describe("java-utils", () => {
       [
         "Manifest-Version: 1.0",
         "Main-Class: org.springframework.boot.loader.launch.JarLauncher",
-        "Start-Class: com.ptp.agent.",
+        "Start-Class: com.example.app.",
         " Application",
         "",
       ].join("\n"),
     );
 
     expect(attributes["Main-Class"]).toBe("org.springframework.boot.loader.launch.JarLauncher");
-    expect(attributes["Start-Class"]).toBe("com.ptp.agent.Application");
+    expect(attributes["Start-Class"]).toBe("com.example.app.Application");
   });
 
   it("should normalize jar main class to resolved launch class", () => {
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jmock-java-utils-"));
-    const jarPath = path.join(tempDir, "ptp-agent.jar");
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jrunmock-java-utils-"));
+    const jarPath = path.join(tempDir, "example-app.jar");
     fs.writeFileSync(jarPath, "placeholder", "utf8");
 
     try {
       expect(
-        javaUtilsTesting.normalizeListedMainClass(jarPath, () => "com.ptp.agent.Application"),
-      ).toBe("com.ptp.agent.Application");
+        javaUtilsTesting.normalizeListedMainClass(jarPath, () => "com.example.app.Application"),
+      ).toBe("com.example.app.Application");
       expect(
         javaUtilsTesting.normalizeListedMainClass(jarPath, () => null),
       ).toBe(jarPath);

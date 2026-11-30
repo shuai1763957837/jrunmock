@@ -21,7 +21,7 @@ export async function handleLocalcall(args: string[]): Promise<CommandResult> {
     output: renderResult({
       success: false,
       message:
-        "localcall --domain / --channel requires the jrunmock-vip plugin. Install jrunmock-plugin-vip or place its CLI module in dist/plugins or JRUNMOCK_PLUGIN_DIR.",
+        "localcall --domain / --channel requires a jrunmock CLI plugin. Place a plugin module in dist/plugins or JRUNMOCK_PLUGIN_DIR.",
     }),
   };
 }

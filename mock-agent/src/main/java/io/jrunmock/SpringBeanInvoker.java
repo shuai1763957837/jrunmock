@@ -12,7 +12,7 @@ final class SpringBeanInvoker {
     static Object handle(Map<String, Object> body) throws Exception {
             if (!SpringContextLocator.locate()) {
                 return new MockHttpServer.ResponseEnvelope(503, MockHttpServer.errorBody("no_context",
-                        "Spring ApplicationContext not captured yet; the agent captures it on the first bean resolution or servlet request (jm localcall enable waits on /health spring_context)"));
+                        "Spring ApplicationContext not captured yet; the agent captures it on the first bean resolution or servlet request (jrunmock localcall enable waits on /health spring_context)"));
             }
             Object ifaceObj = body.get("interface");
             String method = (String) body.get("method");
