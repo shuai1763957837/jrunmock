@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, afterEach } from "vitest";
 
-import { __testing, getMockMetrics, MockAgentHttpError } from "../src/mock-agent-client";
+import { __testing, getMockAgentHealth, getMockMetrics, MockAgentHttpError, reloadMockRules } from "../src/mock-agent-client";
 
 function jsonResponse(payload: Record<string, unknown>, init?: ResponseInit): Response {
   return new Response(JSON.stringify(payload), {
@@ -11,6 +11,11 @@ function jsonResponse(payload: Record<string, unknown>, init?: ResponseInit): Re
 }
 
 describe("mock-agent-client", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
   it("preserves structured agent errors", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(
       { ok: false, code: "invalid_rules", errors: [{ file: "bad.mock.json", message: "bad" }] },
@@ -20,8 +25,55 @@ describe("mock-agent-client", () => {
     await expect(__testing.requestMockAgent({ host: "127.0.0.1", port: 1 }, "POST", "/reload")).rejects.toMatchObject({
       status: 400,
       code: "invalid_rules",
+      message: "invalid_rules: bad.mock.json: bad",
       errors: [{ file: "bad.mock.json", message: "bad" }],
     });
+  });
+
+  it("does not fall back to HTTP statusText when agent errors have no message", () => {
+    const error = new MockAgentHttpError(
+      400,
+      { ok: false, code: "invalid_rules", errors: [{ file: "a.mock.json", id: "dup", message: "duplicate id: dup" }] },
+      "Bad Request",
+    );
+    expect(error.message).toBe("invalid_rules: a.mock.json [dup]: duplicate id: dup");
+    expect(error.message).not.toBe("Bad Request");
+  });
+
+  it("gives /reload a 30s timeout so retransform can finish", async () => {
+    const timeouts: number[] = [];
+    const originalSetTimeout = setTimeout;
+    vi.stubGlobal("setTimeout", ((fn: TimerHandler, ms?: number, ...args: unknown[]) => {
+      if (typeof ms === "number") {
+        timeouts.push(ms);
+      }
+      return originalSetTimeout(fn as never, ms as never, ...args as never);
+    }) as typeof setTimeout);
+    const fetchMock = vi.fn(async () => jsonResponse({ ok: true, ruleCount: 1 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await reloadMockRules({ host: "127.0.0.1", port: 19001 });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:19001/reload",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(timeouts).toContain(30_000);
+  });
+
+  it("keeps /health on the short default timeout", async () => {
+    const timeouts: number[] = [];
+    const originalSetTimeout = setTimeout;
+    vi.stubGlobal("setTimeout", ((fn: TimerHandler, ms?: number, ...args: unknown[]) => {
+      if (typeof ms === "number") {
+        timeouts.push(ms);
+      }
+      return originalSetTimeout(fn as never, ms as never, ...args as never);
+    }) as typeof setTimeout);
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ ok: true, status: "UP" })));
+
+    await getMockAgentHealth({ host: "127.0.0.1", port: 19001 });
+    expect(timeouts).toContain(2_000);
+    expect(timeouts).not.toContain(30_000);
   });
 
   it("adds metrics endpoint helper", async () => {

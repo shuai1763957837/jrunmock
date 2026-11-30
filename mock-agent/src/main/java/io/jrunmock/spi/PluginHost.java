@@ -150,7 +150,7 @@ public final class PluginHost {
 
     public static String unsupportedModeMessage(String mode) {
         return "forward mode '" + mode + "' is not supported by the loaded plugins; "
-                + "install a jrunmock plugin that registers this mode)";
+                + "install a jrunmock plugin that registers this mode";
     }
 
     public static String missingDomainMatcherMessage() {
