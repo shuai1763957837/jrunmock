@@ -37,6 +37,15 @@ java -javaagent:jrunmock-agent.jar=scriptDir=./scripts,plugins=/opt/jrunmock/jru
 
 插件可以扩展 `localcall` 等命令，并在 attach 时把插件 jar 传给 agent。
 
+CLI 会从当前文件位置向上查找插件 jar，因此无论入口是 `dist/cli.js` 还是打包后的 `dist/plugins/*.js`，都会检查：
+
+1. 环境变量 `JRUNMOCK_PLUGIN_JAR`（其次 `JM_PLUGIN_JAR`）
+2. 仓库或安装根下的 `jrunmock-plugin-*/target/*.jar`
+3. 根目录或 `plugins/` 下的插件 jar
+4. `mock-agent/target` 中与 agent jar 同级的 `jrunmock-plugin-*.jar`
+
+手动用 Arthas 灌入 Spring 上下文时，使用 `scripts/inject-spring.as`（`@io.jrunmock.SpringContextBridge@set`）。
+
 ## SPI 扩展点
 
 插件可以实现：

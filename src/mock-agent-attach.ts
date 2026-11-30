@@ -33,6 +33,142 @@ export const LEGACY_PACKAGED_MOCK_AGENT_JAR = path.join("mock-agent", "target", 
 /** Local fallback only; not published in the npm package. */
 export const VENDOR_MOCK_AGENT_JAR = path.join("vendor", "jrunmock-agent", "jrunmock-agent.jar");
 export const LEGACY_VENDOR_MOCK_AGENT_JAR = path.join("vendor", "jmock-agent", "jmock-agent.jar");
+/** True when dir looks like a jrunmock checkout, install prefix, or plugin drop folder. */
+export function isJrunmockSearchRoot(dir: string): boolean {
+  if (fs.existsSync(path.join(dir, "mock-agent", "pom.xml"))) {
+    return true;
+  }
+  if (fs.existsSync(path.join(dir, "mock-agent", "target", "jrunmock-agent.jar"))
+    || fs.existsSync(path.join(dir, "mock-agent", "target", "jmock-agent.jar"))) {
+    return true;
+  }
+  const packageJson = path.join(dir, "package.json");
+  if (fs.existsSync(packageJson)) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(packageJson, "utf8")) as { name?: string };
+      if (pkg.name === "jrunmock" || pkg.name === "jmock") {
+        return true;
+      }
+    } catch {
+      // ignore unreadable package.json
+    }
+  }
+  try {
+    const entries = fs.readdirSync(dir);
+    if (entries.some((name) => name.startsWith("jrunmock-plugin-") && fs.existsSync(path.join(dir, name, "pom.xml")))) {
+      return true;
+    }
+    const pluginsDir = path.join(dir, "plugins");
+    if (fs.existsSync(pluginsDir) && fs.readdirSync(pluginsDir).some((name) => name.endsWith(".jar"))) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+function isDiscoverablePluginJar(name: string): boolean {
+  return name.endsWith(".jar")
+    && !name.endsWith("-sources.jar")
+    && !name.endsWith("-javadoc.jar")
+    && !name.includes("original")
+    && (name.startsWith("jrunmock-plugin-") || name.startsWith("jmock-plugin-"));
+}
+
+function collectPluginJarsFromRoot(root: string): string[] {
+  const found: string[] = [];
+  const addIfFile = (candidate: string) => {
+    try {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        found.push(path.resolve(candidate));
+      }
+    } catch {
+      // skip unreadable paths
+    }
+  };
+  const scanDir = (dir: string, predicate: (name: string) => boolean) => {
+    try {
+      for (const name of fs.readdirSync(dir)) {
+        if (predicate(name)) {
+          addIfFile(path.join(dir, name));
+        }
+      }
+    } catch {
+      // skip unreadable directories
+    }
+  };
+  scanDir(path.join(root, "plugins"), (name) => name.endsWith(".jar"));
+  scanDir(root, isDiscoverablePluginJar);
+  scanDir(path.join(root, "mock-agent", "target"), isDiscoverablePluginJar);
+  try {
+    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !entry.name.startsWith("jrunmock-plugin-")) {
+        continue;
+      }
+      scanDir(path.join(root, entry.name, "target"), isDiscoverablePluginJar);
+    }
+  } catch {
+    // package root may be unreadable
+  }
+  return found;
+}
+
+/**
+ * Walk from a compiled CLI file toward the install/checkout root.
+ * This must work both for dist/cli.js (__dirname=dist) and for a bundled
+ * plugin such as dist/plugins/vip.js (__dirname=dist/plugins).
+ */
+export function resolvePluginSearchRoots(fromDir: string, packageRoot?: string): string[] {
+  const roots: string[] = [];
+  const seen = new Set<string>();
+  const add = (dir: string) => {
+    const resolved = path.resolve(dir);
+    if (!seen.has(resolved)) {
+      seen.add(resolved);
+      roots.push(resolved);
+    }
+  };
+  if (packageRoot && packageRoot.trim()) {
+    add(packageRoot);
+  }
+  let dir = path.resolve(fromDir);
+  for (let i = 0; i < 8; i++) {
+    add(dir);
+    if (isJrunmockSearchRoot(dir)) {
+      break;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) {
+      break;
+    }
+    dir = parent;
+  }
+  return roots;
+}
+
+export function resolvePluginJars(
+  packageRoot = path.resolve(__dirname, ".."),
+  options?: { fromDir?: string },
+): string[] {
+  const found: string[] = [];
+  const configured = (process.env.JRUNMOCK_PLUGIN_JAR || process.env.JM_PLUGIN_JAR || "").trim();
+  if (configured) {
+    found.push(path.resolve(configured));
+  }
+  const fromDir = options?.fromDir ?? __dirname;
+  for (const root of resolvePluginSearchRoots(fromDir, packageRoot)) {
+    found.push(...collectPluginJarsFromRoot(root));
+  }
+  const existing = found.filter((candidate) => {
+    try {
+      return fs.existsSync(candidate) && fs.statSync(candidate).isFile();
+    } catch {
+      return false;
+    }
+  });
+  return [...new Set(existing)];
+}
 
 export function resolveMockAgentJarCandidates(packageRoot: string, configured?: string | null): string[] {
   const candidates = [
@@ -61,44 +197,14 @@ export function selectMockAgentJar(candidates: string[], exists: (candidate: str
   return found;
 }
 
-export function resolvePluginJars(packageRoot = path.resolve(__dirname, "..")): string[] {
-  const found: string[] = [];
-  const configured = (process.env.JRUNMOCK_PLUGIN_JAR || process.env.JM_PLUGIN_JAR || "").trim();
-  if (configured) {
-    found.push(configured);
-  }
-  const pluginsDir = path.join(packageRoot, "plugins");
-  if (fs.existsSync(pluginsDir)) {
-    for (const name of fs.readdirSync(pluginsDir)) {
-      if (name.endsWith(".jar")) {
-        found.push(path.resolve(pluginsDir, name));
-      }
-    }
-  }
-  try {
-    for (const entry of fs.readdirSync(packageRoot, { withFileTypes: true })) {
-      if (!entry.isDirectory() || !entry.name.startsWith("jrunmock-plugin-")) {
-        continue;
-      }
-      const targetDir = path.join(packageRoot, entry.name, "target");
-      if (!fs.existsSync(targetDir)) {
-        continue;
-      }
-      for (const name of fs.readdirSync(targetDir)) {
-        if (name.endsWith(".jar") && !name.endsWith("-sources.jar") && !name.endsWith("-javadoc.jar") && !name.includes("original")) {
-          found.push(path.resolve(targetDir, name));
-        }
-      }
-    }
-  } catch {
-    // package root may be unreadable in tests
-  }
-  const existing = found.filter((candidate) => fs.existsSync(candidate));
-  return [...new Set(existing)];
+export function resolveInstallRoot(fromDir = __dirname): string {
+  const guessed = path.resolve(fromDir, "..");
+  const found = resolvePluginSearchRoots(fromDir, guessed).find((root) => isJrunmockSearchRoot(root));
+  return found ?? guessed;
 }
 
-export function resolveMockAgentJar(): string {
-  const packageRoot = path.resolve(__dirname, "..");
+export function resolveMockAgentJar(options?: { fromDir?: string }): string {
+  const packageRoot = resolveInstallRoot(options?.fromDir ?? __dirname);
   const configured = settings.resolveMockAgentJar();
   return selectMockAgentJar(resolveMockAgentJarCandidates(packageRoot, configured), fs.existsSync, configured);
 }
@@ -353,6 +459,10 @@ export function resolveMockAgentScriptDir(pid: number): string | null {
 export const __testing = {
   buildAttachArgs,
   resolveMockAgentJar,
+  resolvePluginJars,
+  resolvePluginSearchRoots,
+  isJrunmockSearchRoot,
+  resolveInstallRoot,
   resolveScriptDir,
   resolvePort,
   resolveStatusFile,
