@@ -87,7 +87,7 @@ JRC Mock Agent 通过 ByteBuddy bytecode 织入 + `MockRuntime.decide()` 实现 
 ```java
 // 预检：JDK 8 的 Method.invoke() 走 JNI invoke0() 绕过 ByteBuddy advice，
 // 此处显式调用 decide() 让 provider 侧的 mock/forward 规则也能命中
-MockRuntime rt = JmMockAgent.runtime();
+MockRuntime rt = JrunmockAgent.runtime();
 Object result;
 if (rt != null) {
     String beanClassName = bean.getClass().getName();
@@ -142,7 +142,7 @@ CGLIB 代理类（Spring AOP 的几乎所有 bean）的热路径永远查不到�
 
 **修复**: 双写 — `put` 时同时存原始名 + CGLIB 原始类名。
 
-**文件**: `JmMockAgent.java` — `shouldTransformForwardByClass()`
+**文件**: `JrunmockAgent.java` — `shouldTransformForwardByClass()`
 
 **改动**:
 
@@ -211,7 +211,7 @@ MockInterceptor.enter()
 1. `contains("$")` 改为 `isCglibProxy(className)` — 只匹配真正的 CGLIB 代理（`$$EnhancerBySpringCGLIB$$`），不匹配普通内部类
 2. ignore 列表增加 `com.alibaba.fastjson.` — 安全网，防止 fastjson 被拦截
 
-**文件**: `JmMockAgent.java` — `shouldTransformForward()` + `installTransformer()`
+**文件**: `JrunmockAgent.java` — `shouldTransformForward()` + `installTransformer()`
 
 **改动**:
 
@@ -238,7 +238,7 @@ ignore 列表：
 
 ```java
 .ignore(nameStartsWith("net.bytebuddy.")
-        .or(nameStartsWith("com.vip.jmock.mock."))
+        .or(nameStartsWith("io.jrunmock."))
         .or(nameStartsWith("com.fasterxml.jackson."))
         .or(nameStartsWith("com.alibaba.fastjson."))   // ← 新增安全网
         .or(nameStartsWith("java."))
@@ -267,8 +267,8 @@ ignore 列表：
 | 文件 | 变更类型 | Fix |
 |------|----------|-----|
 | `MockHttpServer.java` | 修改 | 3.1: InvokeAction 插入 MockRuntime.decide() 预检 |
-| `JmMockAgent.java` | 修改 | 3.2: shouldTransformForwardByClass TypeMatchCache 双写 |
-| `JmMockAgent.java` | 修改 | 3.4: shouldTransformForward 包名前缀 + isCglibProxy 精确匹配 + ignore 增加 fastjson |
+| `JrunmockAgent.java` | 修改 | 3.2: shouldTransformForwardByClass TypeMatchCache 双写 |
+| `JrunmockAgent.java` | 修改 | 3.4: shouldTransformForward 包名前缀 + isCglibProxy 精确匹配 + ignore 增加 fastjson |
 | `RuleRegistry.java` | 修改 | 3.3: matchesForward 增加 method 参数和 isInfrastructureMethod 过滤 |
 | `ForwardE2ETest.java` | 新增 | 7 个端到端测试覆盖全部 4 个 Fix |
 
@@ -316,9 +316,9 @@ mvn test → 38/38 通过
 | 文件 | Fix | 变更 |
 |------|-----|------|
 | `MockHttpServer.java` | 3.1 | InvokeAction 插入 MockRuntime.decide() 预检 |
-| `JmMockAgent.java` | 3.2 | shouldTransformForwardByClass TypeMatchCache 双写 |
+| `JrunmockAgent.java` | 3.2 | shouldTransformForwardByClass TypeMatchCache 双写 |
 | `RuleRegistry.java` | 3.3 | matchesForward 增加 method 过滤 + isInfrastructureMethod |
-| `JmMockAgent.java` | 3.4 | shouldTransformForward 包名前缀 + 后缀匹配 |
+| `JrunmockAgent.java` | 3.4 | shouldTransformForward 包名前缀 + 后缀匹配 |
 | `ForwardE2ETest.java` | — | 新增 7 个端到端测试 |
 
 ### 2026-06-15 — 删除 pointcut，仅保留 domain forward
@@ -327,7 +327,7 @@ mvn test → 38/38 通过
 |------|------|
 | `Pointcut.java` | **删除** |
 | `PointcutTest.java` | **删除** |
-| `JmMockAgent.java` | 删除 pointcut 分支、`pointcutClassNameMatch()` 方法 |
+| `JrunmockAgent.java` | 删除 pointcut 分支、`pointcutClassNameMatch()` 方法 |
 | `MockRule.java` | 删除 `pointcut`/`parsedPointcut` 字段及 getter |
 | `RuleLoader.java` | forward 规则校验改为 `requires domain` |
 | `RuleRegistry.java` | `matchesForward` 删除 pointcut 分支及 fallback；`candidates` 简化 |

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { validateMockScriptContent } from "../src/mock-script-store";
-import { __testing, handleLocalcall } from "../src/localcall";
+import { __testing, handleLocalcall } from "../jrunmock-plugin-vip/cli/localcall";
 import { settings } from "../src/config";
 
 const { domainToAppName, generateForwardRule, generateSaturnForwardRule, runSaturnFlow, parseIntercept } = __testing;

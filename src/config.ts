@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -6,6 +7,7 @@ import {
   DEFAULT_ENCODING,
   DEFAULT_SATURN_FLOW_COMMAND,
   DEFAULT_STATE_DIR,
+  LEGACY_STATE_DIR,
   DEFAULT_TIMEOUT_SECONDS,
   DEFAULT_WEB_PORT,
 } from "./constants";
@@ -39,6 +41,20 @@ function readPositiveFloat(envNames: string[], defaultValue: number): number {
   return parsed;
 }
 
+
+function defaultStateDir(): string {
+  const legacy = expandUser(LEGACY_STATE_DIR);
+  const modern = expandUser(DEFAULT_STATE_DIR);
+  try {
+    if (fs.existsSync(legacy) && !fs.existsSync(modern)) {
+      return LEGACY_STATE_DIR;
+    }
+  } catch {
+    // fall through to the new default
+  }
+  return DEFAULT_STATE_DIR;
+}
+
 export class Settings {
   encoding: string;
   timeout_seconds: number;
@@ -52,23 +68,23 @@ export class Settings {
   saturn_flow_command: string;
 
   constructor() {
-    this.encoding = readEnvValue(["JM_ENCODING"], DEFAULT_ENCODING);
+    this.encoding = readEnvValue(["JRUNMOCK_ENCODING", "JM_ENCODING"], DEFAULT_ENCODING);
     this.timeout_seconds = Number.parseInt(
-      readEnvValue(["JM_TIMEOUT"], String(DEFAULT_TIMEOUT_SECONDS)),
+      readEnvValue(["JRUNMOCK_TIMEOUT", "JM_TIMEOUT"], String(DEFAULT_TIMEOUT_SECONDS)),
       10,
     );
     this.attach_timeout_seconds = readPositiveFloat(
-      ["JM_ATTACH_TIMEOUT_SECONDS"],
+      ["JRUNMOCK_ATTACH_TIMEOUT_SECONDS", "JM_ATTACH_TIMEOUT_SECONDS"],
       DEFAULT_ATTACH_TIMEOUT_SECONDS,
     );
-    this.java_path = readEnvValue(["JM_JAVA_PATH"]);
-    this.state_dir = readEnvValue(["JM_STATE_DIR"], DEFAULT_STATE_DIR);
-    this.mock_agent_jar = readEnvValue(["JM_MOCK_AGENT_JAR"]);
-    this.mock_script_dir = readEnvValue(["JM_MOCK_SCRIPT_DIR"], path.join(process.cwd(), "mock-scripts"));
-    this.mock_port = Number.parseInt(readEnvValue(["JM_MOCK_PORT"], "0"), 10);
-    this.web_port = Number.parseInt(readEnvValue(["JM_WEB_PORT"], String(DEFAULT_WEB_PORT)), 10);
+    this.java_path = readEnvValue(["JRUNMOCK_JAVA_PATH", "JM_JAVA_PATH"]);
+    this.state_dir = readEnvValue(["JRUNMOCK_STATE_DIR", "JM_STATE_DIR"], defaultStateDir());
+    this.mock_agent_jar = readEnvValue(["JRUNMOCK_AGENT_JAR", "JM_MOCK_AGENT_JAR"]);
+    this.mock_script_dir = readEnvValue(["JRUNMOCK_SCRIPT_DIR", "JM_MOCK_SCRIPT_DIR"], path.join(process.cwd(), "mock-scripts"));
+    this.mock_port = Number.parseInt(readEnvValue(["JRUNMOCK_PORT", "JM_MOCK_PORT"], "0"), 10);
+    this.web_port = Number.parseInt(readEnvValue(["JRUNMOCK_WEB_PORT", "JM_WEB_PORT"], String(DEFAULT_WEB_PORT)), 10);
     this.saturn_flow_command = readEnvValue(
-      ["JM_SATURN_FLOW_COMMAND"],
+      ["JRUNMOCK_SATURN_FLOW_COMMAND", "JM_SATURN_FLOW_COMMAND"],
       DEFAULT_SATURN_FLOW_COMMAND,
     );
   }

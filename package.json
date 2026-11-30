@@ -1,17 +1,21 @@
 {
-  "name": "jmock",
+  "name": "jrunmock",
   "version": "0.1.0",
-  "description": "Agent-friendly JVM mock CLI: local mock-agent rules, JDWP remote-mock/remote-watch, Chinese web console",
-  "license": "MIT",
+  "description": "Runtime JVM mock CLI and javaagent: rules, lifecycle, generic peer forward, and a plugin SPI",
+  "license": "Apache-2.0",
   "type": "commonjs",
   "bin": {
+    "jrunmock": "dist/cli.js",
     "jm": "dist/cli.js"
   },
   "files": [
     "dist",
     "dist/web",
-    "mock-agent/target/jmock-agent.jar",
-    "README.md"
+    "dist/plugins",
+    "mock-agent/target/jrunmock-agent.jar",
+    "jrunmock-plugin-vip/target/jrunmock-plugin-vip.jar",
+    "README.md",
+    "LICENSE"
   ],
   "keywords": [
     "jvm",
@@ -25,8 +29,9 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "npm run build:mock-agent && tsup src/cli.ts --format cjs --target node20 --out-dir dist --clean && node scripts/copy-web-assets.cjs",
-    "build:mock-agent": "mvn -q -f mock-agent/pom.xml package",
+    "build": "node scripts/build-cli.cjs all",
+    "build:mock-agent": "node scripts/build-cli.cjs java",
+    "build:node": "node scripts/build-cli.cjs node",
     "prepare": "npm run build",
     "prepack": "npm run build",
     "test": "vitest run",

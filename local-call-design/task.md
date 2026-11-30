@@ -21,7 +21,7 @@
 
 ## G2 Agent transform/decide 接线 (self) — 依赖 G1
 
-- [ ] `JmMockAgent.java`:`shouldTransform(TypeDescription)`,RawMatcher + `retransformActiveRules`(`TypeDescription.ForLoadedType`)统一匹配并写 `TypeMatchCache`(refactor)
+- [ ] `JrunmockAgent.java`:`shouldTransform(TypeDescription)`,RawMatcher + `retransformActiveRules`(`TypeDescription.ForLoadedType`)统一匹配并写 `TypeMatchCache`(refactor)
 - [ ] `RuleRegistry.candidates`:forward/pointcut 规则走 cache+Pointcut,exact 规则不变(refactor)
 - [ ] `MockRuntime.decide`:forward 分支 → `ForwardClient`;结果转 returnType / 重建异常;`onError` 回退(refactor)
 - [ ] `MockMetrics`:`forward`/`forward-error` 计数

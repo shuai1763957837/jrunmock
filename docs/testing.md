@@ -44,4 +44,4 @@ npm test
 - `/enable`、`/disable`、`/delete` 写入脚本目录 `.jmock-rule-state.json`，`/reload` 后仍然生效；磁盘 `.mock.json` 不被 `/delete` 删除。`~/.jmock/mock-agent-<pid>.json` 仍只保存 attach 状态。
 - `when` 支持 `&&` / `||` 与括号组合；`whenAll` / `whenAny` 为 JSON 扩展字段。MVEL 脚本变量表含 `instance` / `self`。
 - `jm localcall enable --channel` 必须由调用方提供 `--class-name` 与 `--method`，不再写死某个 Producer。
-- agent jar 优先 `JM_MOCK_AGENT_JAR`，其次打包的 `mock-agent/target/jmock-agent.jar`，最后才是未跟踪的 `vendor/jmock-agent/jmock-agent.jar`。
+- agent jar 优先 `JM_MOCK_AGENT_JAR`，其次打包的 `mock-agent/target/jrunmock-agent.jar`，最后才是未跟踪的 `vendor/jrunmock-agent/jrunmock-agent.jar`。

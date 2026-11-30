@@ -140,7 +140,7 @@ JRC Mock Agent 通过 ByteBuddy bytecode 织入 + `MockRuntime.decide()` 实现 
 |------|------|
 | `Pointcut.java` | **删除** |
 | `PointcutTest.java` | **删除** |
-| `JmMockAgent.java` | 删除 pointcut 分支、`pointcutClassNameMatch()` 方法 |
+| `JrunmockAgent.java` | 删除 pointcut 分支、`pointcutClassNameMatch()` 方法 |
 | `MockRule.java` | 删除 `pointcut`/`parsedPointcut` 字段及 getter |
 | `RuleLoader.java` | forward 规则校验改为 `requires domain` |
 | `RuleRegistry.java` | `matchesForward` 删除 pointcut 分支及 fallback；`candidates` 简化 |

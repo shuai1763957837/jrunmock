@@ -85,22 +85,22 @@ describe("mock-agent cli", () => {
         reused: false,
       },
     });
-    expect(spawnMock).toHaveBeenCalledWith(
-      "java",
-      [
-        "-jar",
-        jarPath,
-        "--pid",
-        "1234",
-        "--script-dir",
-        path.resolve(scriptDir),
-        "--port",
-        "19001",
-        "--status-file",
-        expect.stringContaining("mock-agent-1234.json"),
-      ],
-      expect.objectContaining({ detached: true, windowsHide: true }),
-    );
+    expect(spawnMock).toHaveBeenCalled();
+    expect(spawnMock.mock.calls[0][0]).toBe("java");
+    const spawnedArgs = spawnMock.mock.calls[0][1] as string[];
+    expect(spawnedArgs).toEqual(expect.arrayContaining([
+      "-jar",
+      jarPath,
+      "--pid",
+      "1234",
+      "--script-dir",
+      path.resolve(scriptDir),
+      "--port",
+      "19001",
+      "--status-file",
+    ]));
+    expect(spawnedArgs.find((arg) => arg.includes("mock-agent-1234.json"))).toBeTruthy();
+    expect(spawnMock.mock.calls[0][2]).toEqual(expect.objectContaining({ detached: true, windowsHide: true }));
     expect(fetchMock).toHaveBeenCalledWith(
       "http://127.0.0.1:19001/health",
       expect.objectContaining({ method: "GET" }),

@@ -21,7 +21,7 @@ jobs:
           java-version: ${{ matrix.java }}
 
       - name: Java tests
-        run: mvn -B -f mock-agent/pom.xml verify
+        run: mvn -B -f pom.xml verify
 
   node:
     strategy:

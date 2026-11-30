@@ -17,7 +17,7 @@ ptp-admin 调用 `PtpAdminServiceClient.createSingleTag()` 时，ByteBuddy 拦�
 | --- | --- | --- |
 | G0 框架前置确认 | ✅ 完成 | OspServiceClient 可继承；@processor @Retention(RUNTIME)；无静态 ctx holder |
 | G1 切点引擎与数据模型 | ✅ 完成 | Pointcut + DomainMatcher + ForwardSpec + TypeMatchCache + MockRule 扩展 + RuleLoader 扩展 |
-| G2 transform/decide 接线 | ✅ 完成 | JmMockAgent + RuleRegistry + MockRuntime 转发分支 |
+| G2 transform/decide 接线 | ✅ 完成 | JrunmockAgent + RuleRegistry + MockRuntime 转发分支 |
 | G3 跨 JVM 调用与 /invoke | ✅ 完成 | ForwardClient + JsonBridge + SpringContextBridge + SpringContextLocator + MockHttpServer /invoke 端点 |
 | G4 CLI localcall | ✅ 完成 | localcall.ts enable/disable/status + cli.ts 注册 + invokeBean() |
 | G5 冒烟测试 | 🔄 部分通过 | provider /invoke ✅；caller attach ✅；forward 规则加载 ✅；ByteBuddy 拦截待确认 |

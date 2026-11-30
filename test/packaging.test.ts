@@ -18,17 +18,16 @@ function loadPackageLock(): string {
 }
 
 describe("packaging", () => {
-  it("should expose single jm bin", () => {
+  it("should expose jrunmock bin and keep jm as an alias", () => {
     const pkg = loadPackageJson();
-    expect(pkg.name).toBe("jmock");
-    expect(pkg.bin).toEqual({ jm: "dist/cli.js" });
+    expect(pkg.name).toBe("jrunmock");
+    expect(pkg.bin).toEqual({ jrunmock: "dist/cli.js", jm: "dist/cli.js" });
   });
 
   it("should declare build and release-friendly scripts", () => {
     const scripts = loadPackageJson().scripts as Record<string, string>;
-    expect(scripts["build:mock-agent"]).toBe("mvn -q -f mock-agent/pom.xml package");
-    expect(scripts.build).toMatch(/^npm run build:mock-agent && /);
-    expect(scripts.build).toContain("tsup");
+    expect(scripts["build:mock-agent"]).toContain("scripts/build-cli.cjs");
+    expect(scripts.build).toContain("scripts/build-cli.cjs");
     expect(scripts.build).not.toContain("daemon-server");
     expect(scripts.prepare).toBe("npm run build");
     expect(scripts.prepack).toBe("npm run build");
@@ -38,7 +37,7 @@ describe("packaging", () => {
 
   it("should document npm build and pack flow", () => {
     const readme = loadReadme();
-    expect(readme).toContain("npm install -g jmock");
+    expect(readme).toContain("npm install -g jrunmock");
     expect(readme).toContain("npm install");
     expect(readme).toContain("npm run build");
     expect(readme).toContain("npm test");
@@ -48,15 +47,15 @@ describe("packaging", () => {
 
   it("should package the mock agent jar", () => {
     const files = loadPackageJson().files as string[];
-    expect(files).toContain("mock-agent/target/jmock-agent.jar");
-    expect(files).not.toContain("vendor/jmock-agent/jmock-agent.jar");
+    expect(files).toContain("mock-agent/target/jrunmock-agent.jar");
+    expect(files).not.toContain("vendor/jrunmock-agent/jrunmock-agent.jar");
   });
 
   it("should document mock agent usage", () => {
     const readme = loadReadme();
     expect(readme).toContain("Mock agent");
-    expect(readme).toContain("mock-agent/target/jmock-agent.jar");
-    expect(readme).toContain("vendor/jmock-agent/jmock-agent.jar");
+    expect(readme).toContain("mock-agent/target/jrunmock-agent.jar");
+    expect(readme).toContain("vendor/jrunmock-agent/jrunmock-agent.jar");
     expect(readme).toContain("JM_MOCK_AGENT_JAR");
     expect(readme).toContain(".mock.json");
     expect(readme).toContain('"className": "com.example.PricingService"');
@@ -66,7 +65,7 @@ describe("packaging", () => {
     expect(readme).not.toContain("class: com.example.PricingService");
     expect(readme).not.toContain("action: throw");
     expect(readme).not.toContain("exception: java.lang.RuntimeException");
-    expect(readme).toContain("-javaagent:mock-agent/target/jmock-agent.jar=scriptDir=");
+    expect(readme).toContain("-javaagent:mock-agent/target/jrunmock-agent.jar=scriptDir=");
     expect(readme).toContain("jm mock attach --pid 12345 --script-dir");
     expect(readme).toContain("jm mock reload --pid 12345");
     expect(readme).toContain("jm mock list --pid 12345");

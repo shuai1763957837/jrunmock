@@ -1,9 +1,9 @@
 export const REMOTE_MOCK_HELPER_SOURCE = String.raw`
-import com.vip.jmock.mock.MockScriptDecision;
-import com.vip.jmock.mock.MockScriptEvaluator;
-import com.vip.jmock.mock.MockScriptSpec;
-import com.vip.jmock.mock.ThrowSpec;
-import com.vip.jmock.mock.WhenMatcher;
+import io.jrunmock.MockScriptDecision;
+import io.jrunmock.MockScriptEvaluator;
+import io.jrunmock.MockScriptSpec;
+import io.jrunmock.ThrowSpec;
+import io.jrunmock.WhenMatcher;
 
 import com.sun.jdi.AbsentInformationException;
 import com.sun.jdi.ArrayReference;

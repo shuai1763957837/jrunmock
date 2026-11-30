@@ -471,7 +471,7 @@ describe("remote-mock rules", () => {
       const helper = prepareHelper(tempDir);
 
       expect(fs.existsSync(path.join(helper.classDir, "JmRemoteMockHelper.class"))).toBe(true);
-      expect(path.basename(helper.agentJar)).toBe("jmock-agent.jar");
+      expect(path.basename(helper.agentJar)).toBe("jrunmock-agent.jar");
     } catch (error) {
       const message = String((error as Error).message ?? error);
       if (/Unable to resolve (java|javac) executable/.test(message)) {

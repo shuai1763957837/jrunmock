@@ -91,7 +91,7 @@ fail-open 可由规则 forward.onError = "fallback"(默认) | "throw" 控制
 | `DomainMatcher.java` | 新增 | 给定 domain,判断 `TypeDescription` 是否"继承 `com.vip.osp.client.OspServiceClient` 且实现带 `@processor(domain=X)` 接口";解析出 OSP 接口 FQN |
 | `TypeMatchCache.java` | 新增 | `className → {ruleId → {ospInterface, domain}}`;首次 decide 时懒加载(反射 `@processor.domain` + `DomainMatcher.resolve`),后续从缓存读,避免热路径反射 |
 | `RuleLoader.java` | 改 | 解析新字段;校验 forward 规则(pointcut 或 domain 二选一,forward 必填) |
-| `JmMockAgent.java` | 改 | `shouldTransform(String)` → `shouldTransform(TypeDescription)`;RawMatcher 与 `retransformActiveRules`(用 `TypeDescription.ForLoadedType`)统一走 Pointcut/Domain 匹配并填充 `TypeMatchCache` |
+| `JrunmockAgent.java` | 改 | `shouldTransform(String)` → `shouldTransform(TypeDescription)`;RawMatcher 与 `retransformActiveRules`(用 `TypeDescription.ForLoadedType`)统一走 Pointcut/Domain 匹配并填充 `TypeMatchCache` |
 | `RuleRegistry.java` | 改 | `candidates(...)`:对 forward/pointcut 规则用 `TypeMatchCache` 判类型 + Pointcut 判方法;exact 规则保持原逻辑 |
 | `MockRuntime.java` | 改 | `decide` 增加 forward 分支 → `ForwardClient.invoke`,结果转 returnType / 重建异常;失败按 `onError` 回退 |
 | `ForwardClient.java` | 新增 | 极简 HTTP 客户端(`HttpURLConnection`),POST `/invoke`,超时控制;跨 JVM 序列化桥 |
@@ -192,7 +192,7 @@ context 仅在 `createSpringContext()` 方法局部;`ContextLoader` 对 Spring B
    ─ 命中 → SpringContextBridge.set → 跳过 ②
 ② enable 期 Arthas vmtool 堆扫描注入 (必须路径, 对 Spring Boot 应用是保证项)
    vmtool --action getInstances --className org.springframework.context.ApplicationContext \
-          --express '@com.vip.jmock.mock.SpringContextBridge@set(instances[0])'
+          --express '@io.jrunmock.SpringContextBridge@set(instances[0])'
    ─ 命中 → context 持久存活于 SpringContextBridge 静态字段
 ③ locate 失败(极少:Arthas 未 attach / JVM 刚启动 context 未创建)
    ─ /invoke 返回 503 {ok:false, code:"no_context"}
@@ -252,4 +252,4 @@ disable:删除规则文件 + caller `/reload`(或 `/disable` by id)。status:聚
 - **subtask-router(独立、模式化)**:CLI `localcall` 命令骨架与 discovery(遵循既有 command/handler 模式)、
   help 文案、TS 单测、Java 纯函数单测(Pointcut 解析用例)。
 - 编译协议:agent 改动后 `npm run build:mock-agent`;整体 `npm run build`;karpathy-guidelines 贯穿写入,
-  refactor 用于既有文件改造(`MockRuntime/JmMockAgent/RuleRegistry/RuleLoader/MockHttpServer`)。
+  refactor 用于既有文件改造(`MockRuntime/JrunmockAgent/RuleRegistry/RuleLoader/MockHttpServer`)。

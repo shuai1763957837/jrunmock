@@ -28,7 +28,9 @@ describe("mock agent jar resolution", () => {
     fs.writeFileSync(packaged, "packaged");
     fs.writeFileSync(vendor, "vendor");
     const candidates = resolveMockAgentJarCandidates(root);
-    expect(candidates).toEqual([packaged, vendor]);
+    expect(candidates[0]).toBe(packaged);
+    expect(candidates).toContain(vendor);
+    expect(candidates).toHaveLength(4);
     expect(selectMockAgentJar(candidates, fs.existsSync)).toBe(packaged);
   });
 
@@ -49,7 +51,7 @@ describe("mock agent jar resolution", () => {
     fs.mkdirSync(path.dirname(configured), { recursive: true });
     fs.writeFileSync(configured, "custom");
     expect(selectMockAgentJar(resolveMockAgentJarCandidates(root, configured), fs.existsSync, configured)).toBe(configured);
-    expect(() => selectMockAgentJar(resolveMockAgentJarCandidates(root, "/missing/agent.jar"), fs.existsSync, "/missing/agent.jar")).toThrow(/JM_MOCK_AGENT_JAR is set but not found/);
+    expect(() => selectMockAgentJar(resolveMockAgentJarCandidates(root, "/missing/agent.jar"), fs.existsSync, "/missing/agent.jar")).toThrow(/JRUNMOCK_AGENT_JAR \/ JM_MOCK_AGENT_JAR is set but not found/);
   });
 
   it("package.json files lists only the packaged jar, not vendor", () => {

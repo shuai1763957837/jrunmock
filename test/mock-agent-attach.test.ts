@@ -7,12 +7,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolveToolsJar } from "../src/java-utils";
 import { __testing } from "../src/mock-agent-attach";
 
-const LAUNCHER_MAIN = "com.vip.jmock.mock.MockAgentLauncher";
+const LAUNCHER_MAIN = "io.jrunmock.MockAgentLauncher";
 
 function baseArgs(javaPath: string) {
   return {
     javaPath,
-    agentJar: "/agents/jmock-agent.jar",
+    agentJar: "/agents/jrunmock-agent.jar",
     pid: 4321,
     scriptDir: "/scripts",
     port: 19003,
@@ -51,7 +51,7 @@ describe("mock-agent attach launch args", () => {
     const args = __testing.buildAttachArgs(baseArgs(path.join(jdk8, "bin", "java.exe")));
     expect(args.slice(0, 3)).toEqual([
       "-cp",
-      [`/agents/jmock-agent.jar`, path.join(jdk8, "lib", "tools.jar")].join(path.delimiter),
+      [`/agents/jrunmock-agent.jar`, path.join(jdk8, "lib", "tools.jar")].join(path.delimiter),
       LAUNCHER_MAIN,
     ]);
     expect(args).not.toContain("-jar");
@@ -60,7 +60,7 @@ describe("mock-agent attach launch args", () => {
 
   it("falls back to -jar on JDK 9+ without tools.jar", () => {
     const args = __testing.buildAttachArgs(baseArgs(path.join(jdk9, "bin", "java.exe")));
-    expect(args.slice(0, 2)).toEqual(["-jar", "/agents/jmock-agent.jar"]);
+    expect(args.slice(0, 2)).toEqual(["-jar", "/agents/jrunmock-agent.jar"]);
     expect(args).not.toContain("-cp");
     expect(args).not.toContain(LAUNCHER_MAIN);
   });

@@ -124,7 +124,7 @@
 | `MockRuntime.java` | 改 | decide 命中后 `metrics.record(id,args,outcome)`;args 经**安全 toString + 截断** |
 | `MockHttpServer.java` | 改 | +`GET /metrics`;`/rules` 合并 hit 字段;`/reset` 同步 `metrics.clear()` |
 | `RuleRegistry.java` | 改 | replace 按 id 保留存活计数、剔除已删;reset 清空 metrics |
-| `JmMockAgent.java` | 改 | 装配 `MockMetrics` 注入 runtime/server |
+| `JrunmockAgent.java` | 改 | 装配 `MockMetrics` 注入 runtime/server |
 
 阶段0 TS 改动:`remote-mock.ts` 增快照写入、`listRemoteMockSessions`、`showRemoteMockSession`;`mock-agent-client.ts` 增 `getMockMetrics` 与结构化错误透传。
 

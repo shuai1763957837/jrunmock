@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="com.vip.jrunmock.RuleLoaderVipTest" time="0.277" tests="2" errors="0" skipped="0" failures="0">
+  <properties>
+    <property name="java.specification.version" value="21"/>
+    <property name="sun.cpu.isalist" value="amd64"/>
+    <property name="sun.jnu.encoding" value="GBK"/>
+    <property name="java.class.path" value="D:\Users\leon.shuai\shuaizx\vph\plugin-repos\jmock\jrunmock-plugin-vip\target\test-classes;D:\Users\leon.shuai\shuaizx\vph\plugin-repos\jmock\jrunmock-plugin-vip\target\classes;D:\Users\leon.shuai\shuaizx\vph\plugin-repos\jmock\mock-agent\target\jrunmock-agent.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\net\bytebuddy\byte-buddy\1.14.18\byte-buddy-1.14.18.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\org\mvel\mvel2\2.5.2.Final\mvel2-2.5.2.Final.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\com\fasterxml\jackson\core\jackson-databind\2.17.2\jackson-databind-2.17.2.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\com\fasterxml\jackson\core\jackson-annotations\2.17.2\jackson-annotations-2.17.2.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\com\fasterxml\jackson\core\jackson-core\2.17.2\jackson-core-2.17.2.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\org\junit\jupiter\junit-jupiter\5.10.3\junit-jupiter-5.10.3.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\org\junit\jupiter\junit-jupiter-api\5.10.3\junit-jupiter-api-5.10.3.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\org\opentest4j\opentest4j\1.3.0\opentest4j-1.3.0.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\org\junit\platform\junit-platform-commons\1.10.3\junit-platform-commons-1.10.3.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\org\apiguardian\apiguardian-api\1.1.2\apiguardian-api-1.1.2.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\org\junit\jupiter\junit-jupiter-params\5.10.3\junit-jupiter-params-5.10.3.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\org\junit\jupiter\junit-jupiter-engine\5.10.3\junit-jupiter-engine-5.10.3.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\org\junit\platform\junit-platform-engine\1.10.3\junit-platform-engine-1.10.3.jar;"/>
+    <property name="java.vm.vendor" value="Oracle Corporation"/>
+    <property name="sun.arch.data.model" value="64"/>
+    <property name="user.variant" value=""/>
+    <property name="java.vendor.url" value="https://java.oracle.com/"/>
+    <property name="user.timezone" value="Asia/Shanghai"/>
+    <property name="os.name" value="Windows 11"/>
+    <property name="java.vm.specification.version" value="21"/>
+    <property name="sun.java.launcher" value="SUN_STANDARD"/>
+    <property name="user.country" value="CN"/>
+    <property name="sun.boot.library.path" value="C:\Program Files\Java\jdk-21\bin"/>
+    <property name="sun.java.command" value="D:\Users\leon.shuai\AppData\Local\Temp\surefire528164183692902804\surefirebooter-20261130155917079_16.jar D:\Users\leon.shuai\AppData\Local\Temp\surefire528164183692902804 2026-11-30T15-59-03_374-jvmRun1 surefire-20261130155917079_14tmp surefire_1-20261130155917079_15tmp"/>
+    <property name="jdk.debug" value="release"/>
+    <property name="surefire.test.class.path" value="D:\Users\leon.shuai\shuaizx\vph\plugin-repos\jmock\jrunmock-plugin-vip\target\test-classes;D:\Users\leon.shuai\shuaizx\vph\plugin-repos\jmock\jrunmock-plugin-vip\target\classes;D:\Users\leon.shuai\shuaizx\vph\plugin-repos\jmock\mock-agent\target\jrunmock-agent.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\net\bytebuddy\byte-buddy\1.14.18\byte-buddy-1.14.18.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\org\mvel\mvel2\2.5.2.Final\mvel2-2.5.2.Final.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\com\fasterxml\jackson\core\jackson-databind\2.17.2\jackson-databind-2.17.2.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\com\fasterxml\jackson\core\jackson-annotations\2.17.2\jackson-annotations-2.17.2.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\com\fasterxml\jackson\core\jackson-core\2.17.2\jackson-core-2.17.2.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\org\junit\jupiter\junit-jupiter\5.10.3\junit-jupiter-5.10.3.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\org\junit\jupiter\junit-jupiter-api\5.10.3\junit-jupiter-api-5.10.3.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\org\opentest4j\opentest4j\1.3.0\opentest4j-1.3.0.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\org\junit\platform\junit-platform-commons\1.10.3\junit-platform-commons-1.10.3.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\org\apiguardian\apiguardian-api\1.1.2\apiguardian-api-1.1.2.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\org\junit\jupiter\junit-jupiter-params\5.10.3\junit-jupiter-params-5.10.3.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\org\junit\jupiter\junit-jupiter-engine\5.10.3\junit-jupiter-engine-5.10.3.jar;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository\org\junit\platform\junit-platform-engine\1.10.3\junit-platform-engine-1.10.3.jar;"/>
+    <property name="sun.cpu.endian" value="little"/>
+    <property name="user.home" value="D:\Users\leon.shuai"/>
+    <property name="user.language" value="zh"/>
+    <property name="java.specification.vendor" value="Oracle Corporation"/>
+    <property name="java.version.date" value="2024-01-16"/>
+    <property name="java.home" value="C:\Program Files\Java\jdk-21"/>
+    <property name="file.separator" value="\"/>
+    <property name="basedir" value="D:\Users\leon.shuai\shuaizx\vph\plugin-repos\jmock\jrunmock-plugin-vip"/>
+    <property name="java.vm.compressedOopsMode" value="Zero based"/>
+    <property name="line.separator" value="&#10;"/>
+    <property name="java.vm.specification.vendor" value="Oracle Corporation"/>
+    <property name="java.specification.name" value="Java Platform API Specification"/>
+    <property name="surefire.real.class.path" value="D:\Users\leon.shuai\AppData\Local\Temp\surefire528164183692902804\surefirebooter-20261130155917079_16.jar"/>
+    <property name="user.script" value=""/>
+    <property name="sun.management.compiler" value="HotSpot 64-Bit Tiered Compilers"/>
+    <property name="java.runtime.version" value="21.0.2+13-LTS-58"/>
+    <property name="user.name" value="leon.shuai"/>
+    <property name="stdout.encoding" value="GBK"/>
+    <property name="path.separator" value=";"/>
+    <property name="os.version" value="10.0"/>
+    <property name="java.runtime.name" value="Java(TM) SE Runtime Environment"/>
+    <property name="file.encoding" value="UTF-8"/>
+    <property name="java.vm.name" value="Java HotSpot(TM) 64-Bit Server VM"/>
+    <property name="localRepository" value="D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository"/>
+    <property name="java.vendor.url.bug" value="https://bugreport.java.com/bugreport/"/>
+    <property name="java.io.tmpdir" value="D:\Users\LEON~1.SHU\AppData\Local\Temp\"/>
+    <property name="java.version" value="21.0.2"/>
+    <property name="user.dir" value="D:\Users\leon.shuai\shuaizx\vph\plugin-repos\jmock\jrunmock-plugin-vip"/>
+    <property name="os.arch" value="amd64"/>
+    <property name="java.vm.specification.name" value="Java Virtual Machine Specification"/>
+    <property name="sun.os.patch.level" value=""/>
+    <property name="native.encoding" value="GBK"/>
+    <property name="java.library.path" value="C:\Program Files\Java\jdk-21\bin;C:\Windows\Sun\Java\bin;C:\Windows\system32;C:\Windows;C:\Program Files\Java\jdk-21\bin;C:\Program Files\PowerShell\7;C:\Program Files\Common Files\Oracle\Java\javapath;C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Windows\System32\OpenSSH\;C:\Program Files\Git\cmd;D:\Users\leon.shuai\AppData\Local\nvm;C:\nvm4w\nodejs;C:\Program Files\PowerShell\7\;C:\Program Files\PyManager\;C:\Program Files\MySQL\MySQL Server 5.1\bin;C:\Program Files\WezTerm;%NVM_HOME%;C:\Program Files\nodejs;D:\Users\leon.shuai\.qoder-cn\entry;D:\Users\leon.shuai\.qoder\entry;D:\Users\leon.shuai\.cargo\bin;D:\Users\leon.shuai\AppData\Roaming\Python\Python314\Scripts;D:\Users\leon.shuai\.dotnet;D:\Users\leon.shuai\AppData\Local\Python\pythoncore-3.14-64\Scripts;D:\Users\leon.shuai\AppData\Local\Python\pythoncore-3.14-64;D:\Users\leon.shuai\AppData\Local\Programs\Python\Launcher;C:\Program Files\PowerShell\7;C:\Program Files\Common Files\Oracle\Java\javapath;C:\Program Files (x86)\Common Files\Oracle\Java\java8path;C:\Program Files (x86)\Common Files\Oracle\Java\javapath;C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0;C:\Windows\System32\OpenSSH;C:\Program Files\Git\cmd;D:\Users\leon.shuai\AppData\Local\nvm;C:\nvm4w\nodejs;C:\Program Files\Docker\Docker\resources\bin;d:\Users\leon.shuai\AppData\Local\Programs\Trae CN\bin;D:\Users\leon.shuai\AppData\Local\Microsoft\WindowsApps;C:\Program Files\JetBrains\IntelliJ IDEA Community Edition 2023.3.5\bin;C:\Program Files\JetBrains\IntelliJ IDEA 2025.3\bin;D:\Users\leon.shuai\AppData\Local\Programs\Microsoft VS Code\bin;D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\bin;C:\msys64\ucrt64\bin;C:\msys64\usr\bin;D:\application\IntelliJ IDEA Community Edition 2023.3.5\bin;D:\application\IntelliJ IDEA 2025.1.7\bin;D:\Users\leon.shuai\.trae-cn\tools\uv\latest;D:\Users\leon.shuai\AppData\Local\Programs\cursor\resources\app\bin;D:\Users\leon.shuai\AppData\Local\Programs\CodeBuddy CN\bin;C:\Program Files\MySQL\MySQL Server 5.1\bin;D:\application\IntelliJ IDEA 2025.3.3\bin;D:\application\Rebased 1.0.7\bin;D:\Users\leon.shuai\shuaizx\vph\nginx-1.28.3;D:\Users\leon.shuai\AppData\Local\cursor-agent;D:\Users\leon.shuai\AppData\Local\Programs\Kiro\bin;D:\Users\leon.shuai\AppData\Local\Kiro-Cli;D:\Users\leon.shuai\AppData\Local\gogcli;D:\Users\leon.shuai\.local\bin;D:\Users\leon.shuai\.qoder\bin\qodercli;D:\Users\leon.shuai\.qoder-cn\bin\qoderclicn;D:\Users\leon.shuai\shuaizx\tools\ffx\ffmpeg-9.0.2-essentials_build\bin;."/>
+    <property name="java.vm.info" value="mixed mode, sharing"/>
+    <property name="stderr.encoding" value="GBK"/>
+    <property name="java.vendor" value="Oracle Corporation"/>
+    <property name="java.vm.version" value="21.0.2+13-LTS-58"/>
+    <property name="sun.io.unicode.encoding" value="UnicodeLittle"/>
+    <property name="maven.repo.local" value="D:\Users\leon.shuai\shuaizx\apache-maven-3.9.11\repository"/>
+    <property name="java.class.version" value="65.0"/>
+  </properties>
+  <testcase name="saturnDirectRuleLoadsWhenPluginIsPresent(Path)" classname="com.vip.jrunmock.RuleLoaderVipTest" time="0.264"/>
+  <testcase name="domainForwardRuleLoadsWhenPluginIsPresent(Path)" classname="com.vip.jrunmock.RuleLoaderVipTest" time="0.008"/>
+</testsuite>

@@ -28,14 +28,19 @@ function sleep(ms: number): Promise<void> {
 }
 
 /** Packaged artifact, listed in package.json files. Preferred over the untracked vendor copy. */
-export const PACKAGED_MOCK_AGENT_JAR = path.join("mock-agent", "target", "jmock-agent.jar");
+export const PACKAGED_MOCK_AGENT_JAR = path.join("mock-agent", "target", "jrunmock-agent.jar");
+export const LEGACY_PACKAGED_MOCK_AGENT_JAR = path.join("mock-agent", "target", "jmock-agent.jar");
 /** Local fallback only; not published in the npm package. */
-export const VENDOR_MOCK_AGENT_JAR = path.join("vendor", "jmock-agent", "jmock-agent.jar");
+export const VENDOR_MOCK_AGENT_JAR = path.join("vendor", "jrunmock-agent", "jrunmock-agent.jar");
+export const LEGACY_VENDOR_MOCK_AGENT_JAR = path.join("vendor", "jmock-agent", "jmock-agent.jar");
+export const PACKAGED_VIP_PLUGIN_JAR = path.join("jrunmock-plugin-vip", "target", "jrunmock-plugin-vip.jar");
 
 export function resolveMockAgentJarCandidates(packageRoot: string, configured?: string | null): string[] {
   const candidates = [
     path.resolve(packageRoot, PACKAGED_MOCK_AGENT_JAR),
+    path.resolve(packageRoot, LEGACY_PACKAGED_MOCK_AGENT_JAR),
     path.resolve(packageRoot, VENDOR_MOCK_AGENT_JAR),
+    path.resolve(packageRoot, LEGACY_VENDOR_MOCK_AGENT_JAR),
   ];
   if (configured && configured.trim()) {
     return [configured, ...candidates];
@@ -48,13 +53,22 @@ export function selectMockAgentJar(candidates: string[], exists: (candidate: str
     if (exists(configured)) {
       return configured;
     }
-    throw new Error(`JM_MOCK_AGENT_JAR is set but not found: ${configured}`);
+    throw new Error(`JRUNMOCK_AGENT_JAR / JM_MOCK_AGENT_JAR is set but not found: ${configured}`);
   }
   const found = candidates.find((candidate) => exists(candidate));
   if (!found) {
-    throw new Error("Mock agent jar not found. Set JM_MOCK_AGENT_JAR or run npm run build:mock-agent.");
+    throw new Error("Mock agent jar not found. Set JRUNMOCK_AGENT_JAR or JM_MOCK_AGENT_JAR, or run npm run build:mock-agent.");
   }
   return found;
+}
+
+export function resolvePluginJars(packageRoot = path.resolve(__dirname, "..")): string[] {
+  const configured = process.env.JRUNMOCK_PLUGIN_JAR || process.env.JM_PLUGIN_JAR;
+  const candidates = [
+    configured?.trim() ? configured.trim() : "",
+    path.resolve(packageRoot, PACKAGED_VIP_PLUGIN_JAR),
+  ].filter(Boolean);
+  return candidates.filter((candidate) => fs.existsSync(candidate));
 }
 
 export function resolveMockAgentJar(): string {
@@ -112,7 +126,7 @@ async function isHealthy(status: MockAgentStatus): Promise<boolean> {
   }
 }
 
-const MOCK_AGENT_LAUNCHER_MAIN = "com.vip.jmock.mock.MockAgentLauncher";
+const MOCK_AGENT_LAUNCHER_MAIN = "io.jrunmock.MockAgentLauncher";
 
 function buildAttachArgs(options: {
   javaPath: string;
@@ -136,9 +150,13 @@ function buildAttachArgs(options: {
   if (options.debug) {
     launcherArgs.push("--debug", "true");
   }
-  const poolSize = process.env.JM_SCRIPT_POOL_SIZE?.trim();
+  const poolSize = (process.env.JRUNMOCK_SCRIPT_POOL_SIZE || process.env.JM_SCRIPT_POOL_SIZE)?.trim();
   if (poolSize) {
     launcherArgs.push("--script-pool-size", poolSize);
+  }
+  const pluginJars = resolvePluginJars();
+  if (pluginJars.length) {
+    launcherArgs.push("--plugins", pluginJars.join("|"));
   }
   // JDK 8 必须把 tools.jar 显式加入 classpath，否则 launcher 找不到 attach API 启动即崩溃；
   // JDK 9+ 无 tools.jar，回退到 manifest Main-Class 的 -jar 启动。

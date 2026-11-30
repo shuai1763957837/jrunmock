@@ -285,7 +285,7 @@ const LOCALCALL_HELP = [
   "",
   "注意:",
   "- provider 的 Spring 上下文由 agent 内被动捕获：需要目标发生一次 bean 解析或 servlet 请求；",
-  "  纯后台（Saturn worker）JVM 请用 -javaagent:<path>/jmock-agent.jar 启动。",
+  "  纯后台（Saturn worker）JVM 请用 -javaagent:<path>/jrunmock-agent.jar 启动。",
   "- 正式脚本库是 ~/.jmock/projects/<project>/；pid 目录只是 localcall 临时工作区，不是归档位置。",
 ].join("\n");
 

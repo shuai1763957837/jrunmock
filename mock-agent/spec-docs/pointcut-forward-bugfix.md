@@ -25,7 +25,7 @@ JRC Mock Agent 支持两种 forward 规则路由方式：
 
 ### Bug 1 — Pointcut 规则未写入 TypeMatchCache（高严重度）
 
-**位置**: `JmMockAgent.shouldTransformForwardByClass()` pointcut 分支
+**位置**: `JrunmockAgent.shouldTransformForwardByClass()` pointcut 分支
 
 **现状**: domain 分支匹配成功后调用 `TYPE_MATCH_CACHE.put(className, ruleId, ospInterface, domain, null)`，pointcut 分支仅做 `return pc.matchesType(typeNames)`，**不缓存**。
 
@@ -93,7 +93,7 @@ if (node.has("maxHits") && maxHits <= MockRule.UNLIMITED_MAX_HITS) {
 
 ### Bug 5 — Pointcut.parse() 无缓存，热路径重复解析（低严重度）
 
-**位置**: `JmMockAgent.shouldTransformForwardByClass()`, `RuleRegistry.matchesForward()`
+**位置**: `JrunmockAgent.shouldTransformForwardByClass()`, `RuleRegistry.matchesForward()`
 
 **现状**: 每次调用 `Pointcut.parse(rule.getPointcut())` 都重新解析字符串、编译正则 Pattern。
 
@@ -165,7 +165,7 @@ public Pointcut getParsedPointcut() { return parsedPointcut; }
 
 | 文件 | Bug | 变更摘要 |
 |------|-----|---------|
-| `JmMockAgent.java` | 1+2+5 | pointcut 分支：缓存匹配结果 + 使用 `getParsedPointcut()` |
+| `JrunmockAgent.java` | 1+2+5 | pointcut 分支：缓存匹配结果 + 使用 `getParsedPointcut()` |
 | `RuleRegistry.java` | 2+5 | fallback 使用 `rule.getParsedPointcut()` 替代 `Pointcut.parse()` |
 | `JsonBridge.java` | 3 | 新增 Jackson fallback；`toJson()` 标量 shortcut；`fromJson()` isInstance shortcut |
 | `RuleLoader.java` | 4 | `maxHits < 0` 才报错 |

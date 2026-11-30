@@ -1,6 +1,6 @@
-# jmock
+# jrunmock
 
-面向 agent、脚本和人工调试的 JVM mock 工具。`jm` 提供本地 mock-agent 规则注入、JDWP remote-mock/remote-watch、本地调用转发（localcall）和中文 Web 管理台，适合把 mock 调试接入自动化流程。
+面向 agent、脚本和人工调试的运行态 JVM mock 工具。开源命令是 `jrunmock`；内部发行版 jrunmock-vip 额外保留 `jm` 别名，并通过 `jrunmock-plugin-vip` 提供 OSP / Saturn 本地调用转发。两者都提供本地 mock-agent 规则注入、JDWP remote-mock/remote-watch、以及中文 Web 管理台，适合把 mock 调试接入自动化流程。插件加载方式见 `docs/plugins.md`。核心以 Apache-2.0 授权。
 
 ## 能力边界
 
@@ -25,7 +25,7 @@
 全局安装：
 
 ```bash
-npm install -g jmock
+npm install -g jrunmock
 ```
 
 本地开发链接：
@@ -88,8 +88,8 @@ Mock agent 面向本地、测试和预发验证。规则文件统一使用 `.moc
 agent jar 解析顺序（单一优先规则，后者只在前者不存在时使用）：
 
 1. 环境变量 `JM_MOCK_AGENT_JAR`（已设置但文件不存在时直接失败，不会静默回落）
-2. 随 npm 包发布的 `mock-agent/target/jmock-agent.jar`（`package.json` 的 `files` 字段只收录这一份）
-3. 本地未跟踪的 `vendor/jmock-agent/jmock-agent.jar`（仅作开发机回落，不随包发布）
+2. 随 npm 包发布的 `mock-agent/target/jrunmock-agent.jar`（`package.json` 的 `files` 字段只收录这一份）
+3. 本地未跟踪的 `vendor/jrunmock-agent/jrunmock-agent.jar`（仅作开发机回落，不随包发布）
 
 
 脚本目录示例：
@@ -151,7 +151,7 @@ D:\jmock\mock-scripts
 目标 JVM 启动时加载 agent：
 
 ```bash
-java -javaagent:mock-agent/target/jmock-agent.jar=scriptDir=/opt/jmock/scripts -jar app.jar
+java -javaagent:mock-agent/target/jrunmock-agent.jar=scriptDir=/opt/jmock/scripts -jar app.jar
 ```
 
 运行中 attach 和管理：
@@ -229,7 +229,7 @@ jm localcall disable --domain osp-ptp-admin.vip.vip.com --from-pid 111
 
 注意：
 
-- 纯后台（Saturn worker）JVM 没有流量时不会触发捕获，请用 `-javaagent:mock-agent/target/jmock-agent.jar` 方式启动目标。
+- 纯后台（Saturn worker）JVM 没有流量时不会触发捕获，请用 `-javaagent:mock-agent/target/jrunmock-agent.jar` 方式启动目标。
 - 未指定 `--project` 时，localcall 仍把生成规则写到临时目录 `~/.jmock/mock-scripts/pid-<pid>/`；正式脚本请放在 `~/.jmock/projects/<project>/`。
 
 ## Cli bridge
@@ -267,7 +267,7 @@ npm pack
 
 构建内容：
 
-- `npm run build:mock-agent` 编译 `mock-agent/target/jmock-agent.jar`
+- `npm run build:mock-agent` 编译 `mock-agent/target/jrunmock-agent.jar`
 - `tsup` 产出 `dist/cli.js`
 - `scripts/copy-web-assets.cjs` 复制 `src/web/*` 到 `dist/web/*`
 
