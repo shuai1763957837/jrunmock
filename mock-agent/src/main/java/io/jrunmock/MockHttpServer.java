@@ -46,7 +46,7 @@ final class MockHttpServer {
             @Override
             public Object handle(HttpExchange exchange) {
                 Map<String, Object> health = ok("status", "UP");
-                health.put("spring_context", SpringContextBridge.isAvailable());
+                health.put("spring_context", SpringContextLocator.locate());
                 health.put("spring_capture_enabled", SpringContextBridge.isCaptureEnabled());
                 health.put("plugins", PluginHost.names());
                 return health;

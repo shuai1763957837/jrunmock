@@ -172,6 +172,10 @@ public final class JrunmockAgent {
         }
     }
 
+    static Instrumentation instrumentation() {
+        return activeInstrumentation;
+    }
+
     /** Always-visible phase log — unconditional stderr output so operator sees progress even without --debug. */
     private static void logPhase(String phase, String detail) {
         System.err.println("[jrunmock-agent] [" + phase + "] " + detail);
@@ -332,6 +336,14 @@ public final class JrunmockAgent {
                 logPhase("retransform", "done");
             } catch (Exception e) {
                 logPhase("retransform FAILED", stackTraceOf(e));
+            }
+
+            // Phase 3b: Best-effort locate an already-created Spring context after late attach.
+            try {
+                boolean found = SpringContextLocator.locate();
+                logPhase("spring-locate", found ? "context found" : "not found yet");
+            } catch (Throwable t) {
+                logPhase("spring-locate FAILED", stackTraceOf(t));
             }
 
             // Phase 4: Start HTTP management server — fatal if this fails

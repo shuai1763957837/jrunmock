@@ -10,9 +10,13 @@ final class SpringBeanInvoker {
     private SpringBeanInvoker() {}
 
     static Object handle(Map<String, Object> body) throws Exception {
-            if (!SpringContextLocator.locate()) {
+            if (!SpringContextLocator.locateAndWait()) {
+                long waited = SpringContextLocator.resolveWaitMs();
                 return new MockHttpServer.ResponseEnvelope(503, MockHttpServer.errorBody("no_context",
-                        "Spring ApplicationContext not captured yet; the agent captures it on the first bean resolution or servlet request (jrunmock localcall enable waits on /health spring_context)"));
+                        "Spring ApplicationContext was not found after waiting " + waited
+                                + "ms. The agent looks for an existing context via ContextLoader, JVM shutdown hooks, "
+                                + "JMX, and static fields after attach, then waits briefly in case the process is still starting. "
+                                + "Retry shortly, or start the process with -javaagent so the context can be captured during refresh."));
             }
             Object ifaceObj = body.get("interface");
             String method = (String) body.get("method");

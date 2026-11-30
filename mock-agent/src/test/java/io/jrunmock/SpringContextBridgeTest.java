@@ -1,5 +1,6 @@
 package io.jrunmock;
 
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class SpringContextBridgeTest {
+
+    @BeforeAll
+    static void resetBridge() {
+        SpringContextBridge.clearForTesting();
+    }
 
     @Test
     @Order(1)
