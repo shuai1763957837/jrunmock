@@ -4,6 +4,8 @@ dist/
 logs/
 coverage/
 mock-agent/target/
+jrunmock-plugin-vip/target/
+**/target/
 .tmp-*
 
 # added for split
