@@ -1,274 +1,236 @@
 # jrunmock
 
-面向 agent、脚本和人工调试的运行态 JVM mock 工具。命令是 `jrunmock`，提供本地 mock-agent 规则注入、JDWP remote-mock/remote-watch、通用本地调用转发（localcall）和中文 Web 管理台，适合把 mock 调试接入自动化流程。中间件特定的转发通过插件扩展，见 `docs/plugins.md`。本仓库以 MIT 授权。
+English | [中文](README.zh-CN.md)
 
-## 能力边界
+Runtime JVM mock for local debugging and automation. The CLI is `jrunmock`; the agent is `jrunmock-agent.jar` (`io.jrunmock`, Byte Buddy). Load JSON `.mock.json` rules into a running process with attach or `-javaagent`, or use an existing JDWP debug port for short-lived remote mock and watch. The target JVM can be JDK 8 through 21. This repository is licensed under the MIT License.
 
-| 场景 | 推荐入口 | 说明 |
-| --- | --- | --- |
-| 找 JVM 目标 | `jrunmock list` | 先拿稳定 `pid`，后续命令显式传同一个 `--pid`。 |
-| 本地/预发 mock | `jrunmock web` 或 `jrunmock mock` | `jrunmock web` 提供中文管理台；`jrunmock mock` 适合脚本化控制。 |
-| 远程低频 mock | `jrunmock remote-mock` | 通过已有 JDWP debug 端口临时 mock，不 attach agent。 |
-| 远程低频观测 | `jrunmock remote-watch` | 通过已有 JDWP debug 端口观测远程方法的入参和返回值。 |
-| 本地调用转发 | `jrunmock localcall` | 按 domain/channel 把 caller 对 provider 的调用就地改道到本地 provider JVM。 |
-| CLI 回调服务 | `jrunmock bridge` / `jrunmock web` | 供 mock-agent 内 cli 类规则与 IDEA 插件回调本机 CLI。 |
+Middleware-specific forwarding is not built into the core. Install a jrunmock plugin if you need extra rule kinds or control-plane routes; see [docs/plugins.md](docs/plugins.md).
 
-## 运行前提
+## Requirements
 
-- Node.js `>= 20`
-- JDK，且 `java`、`jps` 在 `PATH` 中可用
-- 建议安装 `javac`，否则 remote-mock helper 编译不可用
-- Mock agent 兼容目标为 JDK 8-21
+- Node.js 20 or later (CLI)
+- A JDK with `java` and `jps` on `PATH`
+- `javac` is recommended; without it, the remote-mock / remote-watch helper cannot be compiled
+- Maven 3.x, for building the agent jar
+- Target JVM: JDK 8–21
 
-## 安装
+## Build from source
 
-全局安装：
-
-```bash
-npm install -g jrunmock
-```
-
-本地开发链接：
+The npm package name is `jrunmock` (currently `0.1.0`). It is not published to the npm registry yet, so `npm install -g jrunmock` will not work until a release is published. Build from a checkout:
 
 ```bash
 npm install
+npm run build
+# optional: put `jrunmock` on your PATH
 npm link
 ```
 
-## 快速开始
+`npm run build` (and `npm install`, via the `prepare` script) packages `mock-agent/target/jrunmock-agent.jar` and compiles the CLI to `dist/cli.js`. You can also run the CLI as `node dist/cli.js`.
 
-先列 JVM，选择目标 `pid`：
+Build only the agent:
+
+```bash
+mvn -B -f mock-agent/pom.xml package
+# or
+npm run build:mock-agent
+```
+
+Tests:
+
+```bash
+npm test
+mvn -B -f mock-agent/pom.xml verify   # unit tests, then process-level AgentLifecycleIT
+```
+
+## Quick start
+
+List local JVMs, then attach to one pid. Later commands must pass the same `--pid`; jrunmock does not remember the last target.
 
 ```bash
 jrunmock list
+jrunmock mock attach --pid 12345 --script-dir ./scripts
+jrunmock mock list --pid 12345
+jrunmock mock reload --pid 12345
 ```
 
-查看帮助：
+`--script-dir` is required on attach. Every rule file in that directory must use the `.mock.json` suffix.
 
-```bash
-jrunmock --help
-jrunmock mock --help
-jrunmock remote-mock --help
-```
-
-## Web 管理台
-
-`jrunmock web` 启动本地中文管理台，用于在线扫描 JVM、挂载 mock-agent、编辑 `.mock.json`、启停规则、查看命中指标和 remote-mock 会话快照。
-
-```bash
-jrunmock web
-jrunmock web --port 18680
-```
-
-启动成功后终端会输出本地地址：
-
-```text
-http://127.0.0.1:18680
-```
-
-使用方式：
-
-1. 打开 `jrunmock web` 输出的 URL。
-2. 点击「扫描」选择目标 JVM。
-3. 填写脚本目录，例如 `/opt/jrunmock/scripts` 或 `D:\jmock\mock-scripts`。
-4. 点击「挂载」把 mock-agent attach 到目标 JVM。
-5. 在「Mock 脚本」中新建或编辑 `.mock.json`。
-6. 点击「保存」校验脚本，再对目标点击「重载」生效。
-7. 通过「规则」「指标」「远程会话」确认是否命中、失败或超时。
-
-安全边界：
-
-- Web 只监听 `127.0.0.1`。
-- Host 只允许 `127.0.0.1` 和 `localhost`。
-
-## Mock agent
-
-Mock agent 面向本地、测试和预发验证。规则文件统一使用 `.mock.json` 后缀。
-
-agent jar 解析顺序（单一优先规则，后者只在前者不存在时使用）：
-
-1. 环境变量 `JRUNMOCK_MOCK_AGENT_JAR`（或 `JM_MOCK_AGENT_JAR`）（已设置但文件不存在时直接失败，不会静默回落）
-2. 随 npm 包发布的 `mock-agent/target/jrunmock-agent.jar`（`package.json` 的 `files` 字段只收录这一份）
-3. 本地未跟踪的 `vendor/jrunmock-agent/jrunmock-agent.jar`（仅作开发机回落，不随包发布）
-
-
-脚本目录示例：
-
-```text
-/opt/jrunmock/scripts
-D:\jmock\mock-scripts
-```
-
-示例 `.mock.json`：
+Minimal rule (this example class is illustrative):
 
 ```json
 [
   {
-    "id": "pricing-return",
-    "className": "com.example.PricingService",
-    "method": "resolvePrice",
+    "id": "echo-return",
+    "className": "com.example.EchoService",
+    "method": "echo",
     "parameterTypes": ["java.lang.String"],
-    "when": "args[0] == 'vip'",
-    "returns": {
-      "skuId": 123456,
-      "price": 19900,
-      "currency": "CNY"
-    },
-    "enabled": true,
-    "priority": 10
+    "when": "args[0] == 'demo'",
+    "returns": "mocked-echo",
+    "enabled": true
   },
   {
-    "id": "pricing-timeout",
-    "className": "com.example.PricingService",
-    "method": "resolvePrice",
+    "id": "echo-throw",
+    "className": "com.example.EchoService",
+    "method": "echo",
     "parameterTypes": ["java.lang.String"],
     "throws": {
-      "className": "java.lang.RuntimeException",
-      "message": "mock timeout"
+      "className": "java.lang.IllegalStateException",
+      "message": "mocked failure"
     }
   }
 ]
 ```
 
-规则说明：
+`returns`, `throws`, and `script` (MVEL) are mutually exclusive with each other and with `cli` / `forward`. Use `script` when the result has to be computed:
 
-| 字段 | 说明 |
+```json
+{
+  "id": "echo-script",
+  "className": "com.example.EchoService",
+  "method": "echo",
+  "parameterTypes": ["java.lang.String"],
+  "script": {
+    "mvel": "['action':'return', 'value':('scripted:' + args[0])]",
+    "timeoutMs": 5000,
+    "onTimeout": "throw"
+  }
+}
+```
+
+The last line of an MVEL script must return a decision map: `['action':'return', 'value': ...]`, `['action':'throw', 'className':'...', 'message':'...']`, or `['action':'continue']`. `script` must be an object with an `mvel` field, not a bare string. Inner classes in `className`, `parameterTypes`, and MVEL `new` expressions use the binary name with `$` (for example `com.example.Outer$Inner`).
+
+You can also start the target with the agent already loaded:
+
+```bash
+java -javaagent:mock-agent/target/jrunmock-agent.jar=scriptDir=./scripts -jar app.jar
+```
+
+The agent is resolved, in order, from `JRUNMOCK_AGENT_JAR` (legacy alias `JM_MOCK_AGENT_JAR`; if set but missing, attach fails), then the built `mock-agent/target/jrunmock-agent.jar`, then a local untracked `vendor/jrunmock-agent/jrunmock-agent.jar` for development machines. That vendor path is not part of the npm package.
+
+## Rule files
+
+Attach records runtime state in `~/.jrunmock/mock-agent-<pid>.json` (pid, port, script directory). That file is not the source of truth for rules. Rules come from `.mock.json` files in the attached script directory.
+
+`jrunmock mock enable`, `disable`, and the HTTP `/delete` endpoint write an overlay to `.jmock-rule-state.json` in the same directory. `/reload` reads the disk rules, then applies this overlay, so enable, disable, and delete survive reload. The overlay wins over the `enabled` field in the JSON file. `/delete` does not remove the `.mock.json` file. `jrunmock mock reset` clears loaded rules in the process; it is not a delete of files on disk.
+
+There is no `--project` flag on the open-source CLI. Pass an explicit `--script-dir`. If you do not pass a port, the control port is `18663 + pid % 1000`, or `18681` when that would collide with the web console default `18680`. If the port is taken, the agent tries later ports and writes the bound port into the status file.
+
+Common fields:
+
+| Field | Meaning |
 | --- | --- |
-| `id` | 规则唯一 ID，可用于启停。 |
-| `className` | 目标类全限定名。 |
-| `method` | 目标方法名。 |
-| `parameterTypes` | 参数类型列表；重载方法必须精确填写。 |
-| `when` | 可选条件：原子式 `args[index] == literal`、`instance.field == literal`，可用 `&&` / `||` 与括号组合。 |
-| `whenAll` | 可选字符串数组，全部命中才匹配；与 `when` 同时成立。 |
-| `whenAny` | 可选字符串数组，命中其一即可；与 `when` / `whenAll` 同时成立。空数组忽略。 |
-| `returns` | 命中后返回的 mock 值。 |
-| `throws` | 命中后抛出的异常配置。 |
-| `script` | 可选 MVEL 决策脚本，形如 `{ "mvel": "...", "timeoutMs": 5000, "onTimeout": "throw" }`。`onTimeout`：`throw`(默认，不回落原方法) / `fallback` / `return`。脚本在线程池执行（`scriptPoolSize` / `JRUNMOCK_SCRIPT_POOL_SIZE`）。 |
-| `enabled` | 是否启用，默认启用。 |
-| `priority` | 匹配优先级，整数。 |
-| `maxHits` | 可选正整数，达到命中上限后放行原方法；本地未配置时不限次，remote 未配置时使用 `--max-hits` 默认值。 |
+| `id` | Unique rule id, used by enable / disable / delete |
+| `className` | Fully qualified target class |
+| `method` | Method name |
+| `parameterTypes` | Parameter type names; required to distinguish overloads |
+| `when` | Optional condition: atoms such as `args[index] == literal` or `instance.field == literal`, combined with `&&`, `\|\|`, and parentheses |
+| `whenAll` / `whenAny` | Optional string arrays; all or any must match, together with `when` |
+| `returns` | Value to return |
+| `throws` | `{ "className": "...", "message": "..." }` |
+| `script` | `{ "mvel": "...", "timeoutMs": 5000, "onTimeout": "throw" }`. `onTimeout` is `throw` (default), `fallback`, or `return` |
+| `enabled` | Defaults to true |
+| `priority` | Integer match priority |
+| `maxHits` | Optional positive integer; after the cap, the original method runs. Unset means no cap for local mock. `remote-mock` falls back to `--max-hits` (default 1) |
 
-目标 JVM 启动时加载 agent：
+The agent does not instrument JDK bootstrap classes (`java.*`, `javax.*`, and similar). Void methods can be mocked: a `throws` rule still throws, and a `returns` rule skips the original body.
 
-```bash
-java -javaagent:mock-agent/target/jrunmock-agent.jar=scriptDir=/opt/jrunmock/scripts -jar app.jar
-```
+## HTTP control plane
 
-运行中 attach 和管理：
+The agent listens on `127.0.0.1` only, with no authentication. It is meant for the local machine.
 
-```bash
-jrunmock mock attach --pid 12345 --script-dir /opt/jrunmock/scripts
-jrunmock mock attach --pid 12345 --script-dir /opt/jrunmock/scripts --port 18663
-jrunmock mock reload --pid 12345
-jrunmock mock list --pid 12345
-jrunmock mock enable --pid 12345 --id pricing-return
-jrunmock mock disable --pid 12345 --id pricing-timeout
-# 按 id 从运行时移除，并记入脚本目录 .jmock-rule-state.json；磁盘 .mock.json 不会被删
-# POST /delete  { "id": "pricing-timeout" }
-jrunmock mock reset --pid 12345
-```
-
-补充说明：
-
-- `attach` 会写入 `~/.jrunmock/mock-agent-<pid>.json`（仅 pid/port/script_dir 等运行状态，不是规则真源），后续 `list/reload/enable/disable/reset` 复用该状态。
-- 规则定义以脚本目录中的 `.mock.json` 为准。`/enable`、`/disable`、`/delete` 写入同目录 `.jmock-rule-state.json`，`/reload` 先读磁盘规则再套用该覆盖层，因此启停和按 id 删除在 reload 后仍然生效。覆盖层优先于磁盘里的 `enabled` 字段。`/delete` 不删除 `.mock.json`。
-- 正式脚本库约定为 `~/.jrunmock/projects/<project>/`。`~/.jrunmock/mock-scripts/pid-<pid>/` 只是 localcall 未指定 `--project` 时的临时工作区，不要当作归档目录。
-- mock-agent HTTP 控制面只绑定 `127.0.0.1`，无鉴权，仅本机可访问。
-- `reload` 会重新读取脚本目录并套用 `.jmock-rule-state.json`，再触发已激活规则的 retransform。
-- `list` 返回规则与命中统计，Web 管理台还会调用 `/metrics` 展示指标。
-- `/health` 返回 `spring_context` 字段，表示 agent 是否已在目标 JVM 内捕获 Spring ApplicationContext。
-
-## Remote mock
-
-Remote mock 面向短期、低频、远程调试。远程 JVM 已开放的 JDWP debug 端口是前提；`jrunmock remote-mock` 通过本地 JDI helper 连接该端口，注册短生命周期隐藏方法进入事件，命中精确 `className + method + parameterTypes` 后按统一 `.mock.json` 规则执行 `returns`、`throws` 或 `script.mvel` 决策。
-
-特点：
-
-- 不 attach mock-agent。
-- 不要求用户在 IDEA 手工下断点。
-- 会在会话结束后清理 JDWP event requests。
-- 会话结果会写入 `~/.jrunmock/remote-mock/<session_id>.json`，可在 Web 管理台查看。
-
-规则文件模式：
-
-```bash
-jrunmock remote-mock --host 10.190.132.20 --port 10188 --rules ./remote.mock.json
-```
-
-默认值：
-
-| 参数 | 默认值 | 说明 |
+| Method | Path | Role |
 | --- | --- | --- |
-| `--max-hits` | `1` | 规则未写 `maxHits` 时的默认命中上限。 |
-| `--ttl-seconds` | `300` | 会话生命周期。 |
-| `--timeout-ms` | `3000` | helper 与 MVEL 决策超时。 |
+| `GET` | `/health` | Liveness. Includes `spring_context` (whether an ApplicationContext has been found) and `plugins` |
+| `GET` | `/rules` | Loaded rules and hit counts |
+| `GET` | `/metrics` | Hit metrics |
+| `POST` | `/reload` | Re-read the script directory and overlay, then retransform. All-or-nothing: invalid input leaves the previous rules in place and returns HTTP 400 `{ "ok": false, "code": "invalid_rules", "errors": [ ... ] }` with no `message` field |
+| `POST` | `/enable`, `/disable`, `/delete` | Body `{ "id": "..." }` |
+| `POST` | `/reset` | Drop all loaded rules in the process and restore original behavior |
+| `POST` | `/shutdown` | Uninstrument and stop the control port |
+| `POST` | `/invoke` | Call a Spring bean in the target JVM (see below) |
 
-常见误用：
+The CLI exposes attach, reload, list, enable, disable, and reset. Delete and shutdown are HTTP-only.
 
-- 同一个 JDWP 端口同时连接 IDEA 和 `jrunmock remote-mock`。
-- 省略 `parameterTypes` 导致重载方法无法精确区分。
-- 把 remote-mock 用在高频入口或长期稳定 mock 场景。
+The CLI (and the web console, which uses the same client) wait up to 30 seconds for `/reload` and other mutating calls, including `/invoke`. `/health` uses a 2-second timeout.
 
-## Localcall（本地调用转发）
+## Generic peer forward
 
-`jrunmock localcall` 可以把 caller JVM 对另一进程的调用改道到本机 provider JVM。核心支持通用的 peer / `/invoke` 转发；`--domain` / `--channel` 等中间件发现能力需要安装 CLI 插件，未安装时会明确报错。
+The core can intercept a method and POST the call to another agent's `/invoke`. Both processes need the mock agent. This uses `forward.mode` `invoke` or `peer` and a `className`; it does not require a plugin.
 
-```bash
-jrunmock localcall enable --domain example.service
-jrunmock localcall status
-jrunmock localcall disable --domain example.service --from-pid 111
+```json
+{
+  "id": "fwd-greet",
+  "kind": "forward",
+  "className": "com.example.Client",
+  "method": "greet",
+  "parameterTypes": ["java.lang.String"],
+  "forward": {
+    "host": "127.0.0.1",
+    "port": 19663,
+    "timeoutMs": 5000,
+    "onError": "throw",
+    "channel": "bean",
+    "mode": "invoke",
+    "interface": "com.example.GreetingService"
+  }
+}
 ```
 
-注意：
+`channel` is `bean` (default) or `local`. `onError` is `throw` or `fallback`. A rule that sets `domain`, or a `forward.mode` that only a plugin implements, fails at `/reload` with a clear error; it is not ignored.
 
-- 两端 JVM 都需要先 attach mock-agent。
-- 没有入口流量的后台 JVM，请用 `-javaagent:mock-agent/target/jrunmock-agent.jar` 方式启动目标。
-- 未指定 `--project` 时，localcall 仍把生成规则写到临时目录 `~/.jrunmock/mock-scripts/pid-<pid>/`；正式脚本请放在 `~/.jrunmock/projects/<project>/`。
-- 插件加载方式见 `docs/plugins.md`。
+`jrunmock localcall` is a CLI extension point. Without a plugin, the command tells you that `--domain` / `--channel` need a plugin. For the core, write a forward rule as above.
 
-## Cli bridge
+## Spring `/invoke`
 
-`jrunmock bridge` 单独启动 CLI 回调服务（默认 `127.0.0.1:37042`）；`jrunmock web` 启动时会顺带启动它。mock-agent 内 cli 类 mock 规则（`{"cli": {"command": "...", "bridgePort": 37042}}`）与 IDEA 插件通过 `POST /cli-exec` 回调本机命令。
+After a late attach, the agent looks for an existing Spring `ApplicationContext` (ContextLoader, shutdown hooks, JMX, and a bounded scan of static fields). `/health` reports this as `spring_context`.
+
+`POST /invoke` takes a bean interface, method, parameter types, and arguments. If the context is not found yet (for example the process is still starting), the call waits briefly — 3 seconds by default, overridable with `JRUNMOCK_SPRING_LOCATE_WAIT_MS` — instead of failing immediately with HTTP 503 `no_context`. If nothing appears in that window, the 503 response explains the wait.
+
+Starting the process with `-javaagent` also installs a capture so the context can be recorded during refresh.
+
+## Web console, remote JDWP, and the CLI bridge
+
+`jrunmock web` starts a Chinese-language UI on `http://127.0.0.1:18680` (override with `--port` or `JRUNMOCK_WEB_PORT`). It is bound to `127.0.0.1`; the Host header must be `127.0.0.1` or `localhost`. Starting the UI also starts the CLI bridge on `127.0.0.1:37042` if it is not already running. Use the UI to scan JVMs, attach, edit `.mock.json`, reload, and inspect rules, metrics, and remote-mock snapshots.
+
+`jrunmock remote-mock` and `jrunmock remote-watch` connect to an existing JDWP debug port. They do not attach the mock agent. Use them for short, low-frequency sessions; do not share that JDWP port with an IDE at the same time.
 
 ```bash
-jrunmock bridge
-jrunmock bridge --port 37042
+jrunmock remote-mock --host 127.0.0.1 --port 5005 --rules ./remote.mock.json
+jrunmock remote-watch com.example.UserService.queryName --host 127.0.0.1 --port 5005
 ```
 
-## 环境变量
+Defaults: `--max-hits 1`, `--ttl-seconds 300`, `--timeout-ms 3000`. Session snapshots are written under `~/.jrunmock/remote-mock/`.
 
-环境变量以 `JRUNMOCK_*` 为准；为兼容旧习惯，未设置时也会读取对应的 `JM_*`。
+`jrunmock bridge` starts only the CLI bridge (default `127.0.0.1:37042`). `cli` rules in `.mock.json` can POST to `/cli-exec` to run a local command.
 
-| 变量 | 说明 |
+## Plugins
+
+Implement `io.jrunmock.spi.JrunmockPlugin` and declare it in `META-INF/services/io.jrunmock.spi.JrunmockPlugin`. A plugin can register extra forward modes, type matchers, and HTTP routes. The agent loads jars from the `plugins` / `pluginDir` agent arguments, `JRUNMOCK_PLUGIN_DIR`, a `plugins/` directory or `jrunmock-plugin-*.jar` next to the agent jar, and `ServiceLoader` on the agent classpath.
+
+The CLI also loads JavaScript modules from `JRUNMOCK_PLUGIN_DIR` and `dist/plugins/`. Details are in [docs/plugins.md](docs/plugins.md).
+
+## Environment variables
+
+`JRUNMOCK_*` is the canonical prefix. If a `JRUNMOCK_*` value is unset, the matching `JM_*` name is read where listed below.
+
+| Variable | Meaning |
 | --- | --- |
-| `JRUNMOCK_JAVA_PATH` | 显式指定 `java` 可执行文件。 |
-| `JRUNMOCK_ATTACH_TIMEOUT_SECONDS` | mock-agent attach 超时秒数。 |
-| `JRUNMOCK_STATE_DIR` | 状态目录，默认 `~/.jrunmock`。 |
-| `JRUNMOCK_MOCK_AGENT_JAR`（或 `JM_MOCK_AGENT_JAR`） | 显式指定 mock-agent jar。 |
-| `JRUNMOCK_MOCK_SCRIPT_DIR` | 默认 mock 脚本目录，默认 `<cwd>/mock-scripts`。 |
-| `JRUNMOCK_MOCK_PORT` | mock-agent 控制端口；未设置时按 `18663 + pid % 1000` 推导，结果等于 Web 默认口 `18680` 时改用 `18681`；端口被占用时由 agent 顺延，并以状态文件中的实际端口为准。 |
-| `JRUNMOCK_WEB_PORT` | Web 管理台端口，默认 `18680`。 |
+| `JRUNMOCK_AGENT_JAR` / `JM_MOCK_AGENT_JAR` | Explicit path to `jrunmock-agent.jar` |
+| `JRUNMOCK_SCRIPT_DIR` / `JM_MOCK_SCRIPT_DIR` | Default script directory for settings; attach still requires `--script-dir`. Default: `<cwd>/mock-scripts` |
+| `JRUNMOCK_PORT` / `JM_MOCK_PORT` | Requested control port; `0` or unset uses the pid-derived default |
+| `JRUNMOCK_WEB_PORT` / `JM_WEB_PORT` | Web console port, default `18680` |
+| `JRUNMOCK_STATE_DIR` / `JM_STATE_DIR` | State directory, default `~/.jrunmock`. If `~/.jmock` exists and `~/.jrunmock` does not, the legacy directory is used |
+| `JRUNMOCK_JAVA_PATH` / `JM_JAVA_PATH` | Explicit `java` executable |
+| `JRUNMOCK_ATTACH_TIMEOUT_SECONDS` / `JM_ATTACH_TIMEOUT_SECONDS` | Attach wait, default 120 seconds |
+| `JRUNMOCK_PLUGIN_DIR` / `JM_PLUGIN_DIR` | Directory of plugin jars (agent) or `.js` modules (CLI) |
+| `JRUNMOCK_PLUGIN_JAR` / `JM_PLUGIN_JAR` | Explicit plugin jar for CLI attach |
+| `JRUNMOCK_SCRIPT_POOL_SIZE` / `JM_SCRIPT_POOL_SIZE` | MVEL script thread-pool size |
+| `JRUNMOCK_SPRING_LOCATE_WAIT_MS` / `JM_SPRING_LOCATE_WAIT_MS` | `/invoke` wait for an ApplicationContext, default `3000` |
 
-## 开发
+## Safety
 
-```bash
-npm install
-npm run build
-npm test
-npm pack
-```
+The control plane and the web console are loopback-only and unauthenticated. Mock rules change return values or exceptions in the target JVM; remote-mock does the same over JDWP; peer forward redirects a call to another local process. Confirm the target pid, the rule scope, and how you will restore behavior before using this on a shared or production process.
 
-构建内容：
+## License
 
-- `npm run build:mock-agent` 编译 `mock-agent/target/jrunmock-agent.jar`
-- `tsup` 产出 `dist/cli.js`
-- `scripts/copy-web-assets.cjs` 复制 `src/web/*` 到 `dist/web/*`
-
-仓库自带 Java fixture 位于 `demo/java-demo/`。
-
-## 安全边界
-
-- `jrunmock mock` 会通过 mock-agent 改变命中调用的返回或异常。
-- `jrunmock remote-mock` 会通过 JDWP 暂停命中线程并注入返回或异常，只适合短期低频调试。
-- `jrunmock localcall` 会改道本机 JVM 间的服务调用。
-- 在生产环境使用前，应先确认目标进程、mock 规则范围和回滚方式。
+[MIT](LICENSE)
