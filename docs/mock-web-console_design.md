@@ -4,19 +4,17 @@
 
 ## 1. Context(背景与目标)
 
-当前 JMock 提供两套 mock 机制,但**均无管理与可观测能力**,用户无法感知"是否被 mock、是否运行、命中几次、传了什么参数",脚本资产(`*.mock.json`)也只能靠手工编辑文件:
+当前 JMock 的本地 mock 机制**无管理与可观测能力**,用户无法感知"是否被 mock、是否运行、命中几次、传了什么参数",脚本资产(`*.mock.json`)也只能靠手工编辑文件:
 
 | mock 机制 | 注入方式 | 决策载体 | 生命周期 | 现有可观测性 |
 | --- | --- | --- | --- | --- |
 | `jrunmock mock`(本地) | JVM Attach + ByteBuddy 字节码增强 | `*.mock.json` 静态规则 | 常驻(目标 JVM 内 HTTP 控制面) | 仅 `/health` + `/rules` 配置态,**无命中遥测** |
-| `jrunmock remote-mock`(远程) | JDWP 断点 + `forceEarlyReturn` | 统一 `*.mock.json` 静态规则 / MVEL 决策 | 一次性会话(ttl 后退出) | `applied/timeout/failed` 仅存活于本次 stdout,**进程退出即无痕** |
 
 **目标**:提供一个**本地 Web 站点**,在线完成 mock 运行态查看、规则控制、脚本资产编辑,取代零散的 CLI 子命令式管理。
 
 **根因定位**:
 
 - 本地:`MockRuntime.decide()` 命中后直接返回 `MockDecision`,决策点**无任何 side-effect 记录**(`mock-agent/.../MockRuntime.java:18`)。`/rules` 反映"配置态"而非"运行态"。
-- 远程:`runRemoteMock` 收集的 `stats` 仅塞进单次 CLI 返回值,无持久化(`src/remote-mock.ts:427`)。
 
 ## 2. 关键决策记录
 
@@ -24,8 +22,7 @@
 | --- | --- | --- |
 | 演进策略 | **方案 B:完全重构 Web 管理面**(内部重塑 web/api/script/metrics/snapshot 边界,CLI 入口保持兼容) | 方案 A 兼容式修改:风险低但会把 Web 逻辑继续堆叠在零散 CLI 子命令上 |
 | 命中遥测深度 | **计数 + 最近命中样本**(hitCount/first/lastHitAt + 环形缓冲最近 N 条:入参快照+线程+时间+outcome) | 纯计数:回答不了"传了什么参数" |
-| 遥测管理面归属 | **Web 管理面统一聚合**(agent `/metrics` + remote 快照 + script-store + REST API) | daemon 统一中枢:会扩大 net socket 协议与 idle TTL 耦合 |
-| 远程会话可观测 | **会话快照落地**(run 结束写 state-dir,Web 提供 list/show) | JDWP 常驻化:需把 JDI 连接收归 daemon,风险最高 |
+| 遥测管理面归属 | **Web 管理面统一聚合**(agent `/metrics` + script-store + REST API) | daemon 统一中枢:会扩大 net socket 协议与 idle TTL 耦合 |
 | Web 前端技术栈 | **零依赖原生 HTML/JS**(单 `index.html` + `app.js` + `style.css`) | Vite+React/Vue:与纯 CLI、commonjs、tsup 单包调性冲突,引入数十 MB 依赖 |
 | Web 后端承载 | **新增独立 `jrunmock web` 进程**(node:http) | daemon 内嵌 HTTP:破坏其纯 net socket 边界,与 idle TTL/鉴权耦合 |
 | Web 访问控制 | **无登录,固定本机访问**(`127.0.0.1` 绑定 + Host 校验) | token 登录已删除;本机启动场景以本机网络边界保证安全 |
@@ -47,13 +44,12 @@
 │  ├─ 静态资源: GET / , /app.js , /style.css   (从 dist/web 读)         │
 │  ├─ /api/targets      列 JVM 进程         → listJavaProcesses()       │
 │  ├─ /api/mock/:pid/*  本地运行态/控制     → mock-agent-client(复用)  │
-│  ├─ /api/scripts/*    .mock.json CRUD     → mock-script-store(新增)  │
-│  └─ /api/remote/*     远程会话历史        → remote-mock 快照(复用)  │
+│  └─ /api/scripts/*    .mock.json CRUD     → mock-script-store(新增)  │
 └───────┬──────────────────────────┬──────────────────────────────────┘
         │ HTTP 复用                │ 读写文件
         ▼                          ▼
   各目标 JVM 内 MockHttpServer   mock_script_dir / state-dir
-  (/rules /metrics /enable...)   (*.mock.json , remote-mock/*.json)
+  (/rules /metrics /enable...)   (*.mock.json)
 ```
 
 ### 复用关系(不重写已有逻辑)
@@ -64,15 +60,14 @@
 | mock 运行态/控制 | `mock-agent-client.ts`(list/metrics/enable/disable/reload/reset/health) |
 | mock 端点解析 | `mock-agent-attach.resolveMockAgentEndpoint()` |
 | mock attach | `mock-agent-attach.attachMockAgent()` |
-| remote 会话历史 | remote-mock 快照 list/show(阶段0 产出) |
 
 ## 4. 前置依赖(实施顺序硬约束)
 
 ```
-⚠ Web 的"运行态查看"价值完全依赖遥测能力(agent /metrics + remote 快照)。
+⚠ Web 的"运行态查看"价值完全依赖遥测能力(agent /metrics)。
   否则页面只能显示"配置态",仍回答不了"是否被命中"。
 
-  阶段0  = mock 遥测核心(Java) + remote 快照落地        ← Web 数据基础
+  阶段0  = mock 遥测核心(Java)        ← Web 数据基础
   阶段1+ = 本 Web 站点
 
   若要先看到页面:可先做"控制 + 脚本编辑"(不依赖遥测),
@@ -103,19 +98,6 @@
 
 `recent` = 每规则环形缓冲,默认保留最近 N=20 条;`outcome ∈ return|throw`。
 
-**remote 会话快照契约**(`~/.jmock/<session>/remote-mock/<sid>.json`):
-
-```jsonc
-{
-  "session_id": "<finishedAt36>-<rulesHash>",
-  "host": "...", "port": 5005, "rule_count": 1,
-  "started_at": 0, "finished_at": 0,
-  "applied": [{ "rule_id": "", "action": "return", "hit": 1 }],
-  "timeouts": [], "failures": [],
-  "rules": [{ "id": "", "className": "", "method": "", "parameterTypes": [] }]
-}
-```
-
 阶段0 Java 改动:
 
 | 文件 | 动作 | 说明 |
@@ -126,7 +108,7 @@
 | `RuleRegistry.java` | 改 | replace 按 id 保留存活计数、剔除已删;reset 清空 metrics |
 | `JrunmockAgent.java` | 改 | 装配 `MockMetrics` 注入 runtime/server |
 
-阶段0 TS 改动:`remote-mock.ts` 增快照写入、`listRemoteMockSessions`、`showRemoteMockSession`;`mock-agent-client.ts` 增 `getMockMetrics` 与结构化错误透传。
+阶段0 TS 改动:`mock-agent-client.ts` 增 `getMockMetrics` 与结构化错误透传。
 
 **遥测健壮性约束**(实施时 `karpathy-guidelines` + `refactor` 保障):
 
@@ -155,7 +137,7 @@
 
 | 文件 | 动作 | 说明 |
 | --- | --- | --- |
-| `src/web/index.html` | 新增 | 单页骨架:Targets / Rules / Metrics / Scripts / Remote 五区 |
+| `src/web/index.html` | 新增 | 单页骨架:Targets / Rules / Metrics / Scripts 四区 |
 | `src/web/app.js` | 新增 | 原生 ES module:fetch 封装 + 渲染 + 轮询 |
 | `src/web/style.css` | 新增 | 终端风格配色(深色等宽,贴合 CLI 调性) |
 
@@ -181,8 +163,6 @@
 | GET | `/api/scripts/*path` | 单文件原文 + 解析结果 |
 | PUT | `/api/scripts/*path` | `{content}` → 校验后写,返回 validation |
 | DELETE | `/api/scripts/*path` | 删除 |
-| GET | `/api/remote/sessions` | 历史会话列表(`session_id`/host/port/rule_count/计数摘要) |
-| GET | `/api/remote/sessions/:sid` | 单会话终态快照 |
 
 ## 7. 安全设计(本地站点 ≠ 无防护)
 
@@ -213,7 +193,7 @@
 **主 agent 负责(契约源头 + 安全 + 跨模块串联 + 兜底,不可拆)**:
 
 ```
-阶段0 遥测前置(Java 核心 + remote 快照)
+阶段0 遥测前置(Java 核心)
 → REST 契约定义 → web-server / web-api / mock-script-store(安全核心)
 → cli / config / constants / package 接线 → 联调兜底
 ```
@@ -223,14 +203,13 @@
 | 子任务 | 内容 |
 | --- | --- |
 | T1 | 前端静态资源(`index.html`/`app.js`/`style.css`,按契约对接 mock REST) |
-| T2 | remote-mock 会话快照落地 + list/show 测试 |
-| T3 | 测试(web-server 路由/鉴权/穿越防御 + mock-script-store CRUD) |
+| T2 | 测试(web-server 路由/鉴权/穿越防御 + mock-script-store CRUD) |
 
 ## 10. 实施阶段与验证
 
 | 阶段 | 内容 | 可独立交付 |
 | --- | --- | --- |
-| 0 | Java 遥测核心 + remote 快照落地 | 是(CLI 即可见命中数据) |
+| 0 | Java 遥测核心 | 是(CLI 即可见命中数据) |
 | 1 | `jrunmock web` 进程 + REST + 安全 + 脚本 CRUD | 是(控制 + 编辑可用) |
 | 2 | 前端五区页面 + 运行态接入遥测 | 是(完整站点) |
 
@@ -239,7 +218,7 @@
 ```
 后端 Java(阶段0)→ 读 spec-docs/build.md;若仓库缺失该文件,以 `npm run build:mock-agent` / `mvn -q -f mock-agent/pom.xml package` 为编译入口
 TS 全量 → npm run build (tsup + copy-web-assets) + npm test (vitest)
-Web 端到端 → 启 jrunmock web,浏览器实测五区(golden path + 越权/非法 JSON 边界)
+Web 端到端 → 启 jrunmock web,浏览器实测四区(golden path + 越权/非法 JSON 边界)
 全链路 → npm run ci
 ```
 

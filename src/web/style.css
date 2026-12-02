@@ -614,29 +614,6 @@ input:focus, textarea:focus {
   padding-left: 18px;
 }
 
-/* ── Session layout ─────────────────────────────────── */
-
-.session-layout {
-  display: grid;
-  grid-template-columns: minmax(260px, 0.6fr) minmax(0, 1.4fr);
-  gap: 0;
-}
-
-.detail-box {
-  min-height: 220px;
-  max-height: 360px;
-  margin: 14px 14px 14px 0;
-  padding: 14px 16px;
-  overflow: auto;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-  background: rgba(0, 0, 0, 0.30);
-  color: var(--text);
-  font-family: var(--mono);
-  font-size: 12px;
-  line-height: 1.55;
-}
-
 /* ── Empty state ────────────────────────────────────── */
 
 .empty {
@@ -693,70 +670,6 @@ input:focus, textarea:focus {
   border: 0;
 }
 
-/* ── Remote tab layout ──────────────────────────────── */
-
-.connect-panel { margin-top: 16px; }
-
-.connect-form { padding: 0 0 10px; }
-
-.connect-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0;
-}
-
-.connect-actions {
-  display: flex;
-  gap: 10px;
-  padding: 10px 18px;
-}
-
-.job-status {
-  margin: 0 18px 14px;
-  padding: 12px 16px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--dim);
-  font-family: var(--mono);
-  font-size: 12px;
-  min-height: 22px;
-  transition: all var(--transition);
-}
-
-.job-status.running {
-  color: var(--accent-2);
-  background: var(--accent-2-dim);
-  border-color: rgba(0, 122, 255, 0.20);
-}
-
-.job-status.succeeded {
-  color: var(--good);
-  background: var(--good-dim);
-  border-color: rgba(48, 209, 88, 0.20);
-}
-
-.job-status.failed {
-  color: var(--bad);
-  background: var(--bad-dim);
-  border-color: rgba(255, 69, 58, 0.20);
-}
-
-.job-status.canceled {
-  color: var(--warn);
-  background: var(--warn-dim);
-  border-color: rgba(255, 214, 10, 0.20);
-}
-
-.remote-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-  margin-top: 14px;
-}
-
-.remote-editor-panel textarea { min-height: 460px; }
-
 /* ── Scrollbar ──────────────────────────────────────── */
 
 ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -779,8 +692,6 @@ input:focus, textarea:focus {
   }
 
   .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .remote-grid { grid-template-columns: 1fr; }
-  .connect-fields { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 760px) {
@@ -790,7 +701,7 @@ input:focus, textarea:focus {
     align-items: stretch;
   }
 
-  .topbar, .console-grid, .split, .guide-strip, .session-layout, .remote-grid {
+  .topbar, .console-grid, .split, .guide-strip {
     display: flex;
     flex-direction: column;
   }
@@ -808,7 +719,6 @@ input:focus, textarea:focus {
 
   .field-row { grid-template-columns: minmax(0, 1fr); }
   textarea { min-height: 360px; }
-  .detail-box { margin: 0 14px 14px; }
 }
 
 /* ── Pristine light UI override ────────────────────── */
@@ -959,7 +869,6 @@ h2,
 .rule-row,
 .summary-cell,
 .kv-row,
-.job-status,
 .rule-recent {
   background: rgba(255, 255, 255, 0.56);
   border: 1px solid var(--line-soft);
@@ -1011,18 +920,13 @@ input {
   border-radius: 999px;
 }
 
-textarea,
-.detail-box,
-#remoteSessionDetail {
+textarea {
   border-radius: var(--radius);
   background: var(--code-bg);
   color: var(--code-text);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
-.detail-box {
-  border: 1px solid var(--line-soft);
-}
 
 input:focus,
 textarea:focus {

@@ -20,7 +20,6 @@
     "java",
     "cli",
     "mock",
-    "jdwp",
     "byte-buddy"
   ],
   "engines": {

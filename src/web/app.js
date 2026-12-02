@@ -2,20 +2,13 @@
   "use strict";
 
   var POLL_MS = 4000;
-  var JOB_POLL_MS = 2000;
   var state = {
-    activeTab: "mock",
     targets: [],
     selectedPid: null,
     overview: null,
     scripts: [],
     currentScript: "",
-    pollTimer: null,
-    activeJobId: null,
-    activeJob: null,
-    jobPollTimer: null,
-    remoteSessions: [],
-    selectedRemoteSession: null
+    pollTimer: null
   };
 
   var els = {};
@@ -30,16 +23,11 @@
   function bindElements() {
     [
       "apiState", "refreshAll",
-      "tabMock", "tabRemote", "mockTab", "remoteTab",
       "refreshTargets", "targetList",
       "scriptDir", "attachTarget", "reloadTarget", "resetTarget",
       "targetSummary", "ruleList", "newScript",
       "refreshScripts", "scriptList", "scriptDirLabel", "saveScript", "deleteScript",
       "scriptPath", "scriptEditor", "validationBox",
-      "remoteHost", "remotePort", "remoteTtl", "remoteMaxHits",
-      "executeRemoteMock", "cancelRemoteJob", "remoteJobStatus",
-      "remoteScriptPath", "remoteScriptEditor", "remoteValidationBox",
-      "refreshRemoteSessions", "remoteSessionList", "remoteSessionDetail",
       "toast"
     ].forEach(function (id) {
       els[id] = document.getElementById(id);
@@ -48,8 +36,6 @@
 
   function bindEvents() {
     els.refreshAll.addEventListener("click", refreshAll);
-    els.tabMock.addEventListener("click", function () { switchTab("mock"); });
-    els.tabRemote.addEventListener("click", function () { switchTab("remote"); });
     els.refreshTargets.addEventListener("click", refreshTargets);
     els.refreshScripts.addEventListener("click", refreshScripts);
     els.attachTarget.addEventListener("click", attachSelectedTarget);
@@ -62,22 +48,6 @@
     els.newScript.addEventListener("click", createScriptDraft);
     els.saveScript.addEventListener("click", saveScript);
     els.deleteScript.addEventListener("click", deleteScript);
-    els.executeRemoteMock.addEventListener("click", executeRemoteMock);
-    els.cancelRemoteJob.addEventListener("click", cancelRemoteJob);
-    els.refreshRemoteSessions.addEventListener("click", refreshRemoteSessions);
-  }
-
-  // ── Tab switching ──────────────────────────────────────
-
-  function switchTab(tabName) {
-    state.activeTab = tabName;
-    els.tabMock.className = "tab" + (tabName === "mock" ? " active" : "");
-    els.tabRemote.className = "tab" + (tabName === "remote" ? " active" : "");
-    els.mockTab.className = "tab-content" + (tabName === "mock" ? " active" : "");
-    els.remoteTab.className = "tab-content" + (tabName === "remote" ? " active" : "");
-    if (tabName === "remote") {
-      refreshRemoteSessions();
-    }
   }
 
   // ── API helper ─────────────────────────────────────────
@@ -127,7 +97,6 @@
 
   function refreshAll() {
     refreshTargets();
-    if (state.activeTab === "remote") refreshRemoteSessions();
   }
 
   function refreshTargets() {
@@ -289,176 +258,8 @@
   function startPolling() {
     if (state.pollTimer) window.clearInterval(state.pollTimer);
     state.pollTimer = window.setInterval(function () {
-      if (state.activeTab === "mock" && state.selectedPid) refreshOverview();
+      if (state.selectedPid) refreshOverview();
     }, POLL_MS);
-  }
-
-  // ── Remote tab: execution + job polling ────────────────
-
-  function executeRemoteMock() {
-    var content = els.remoteScriptEditor.value.trim();
-    if (!content) return showMessage("请先在编辑器中编写 Mock 规则。");
-    var rules;
-    try {
-      rules = JSON.parse(content);
-    } catch (parseErr) {
-      renderRemoteValidation({ ok: false, errors: [{ message: "JSON 解析失败: " + parseErr.message }] });
-      return;
-    }
-    var host = els.remoteHost.value.trim();
-    var port = Number(els.remotePort.value);
-    if (!host) return showMessage("请填写远程地址。");
-    if (!port || port <= 0) return showMessage("请填写有效的端口号。");
-    var ttlSeconds = Number(els.remoteTtl.value) || 300;
-    var maxHits = Number(els.remoteMaxHits.value) || 1;
-    var body = { host: host, port: port, rules: Array.isArray(rules) ? rules : [rules], ttlSeconds: ttlSeconds, maxHits: maxHits };
-    els.executeRemoteMock.disabled = true;
-    els.cancelRemoteJob.disabled = false;
-    renderRemoteJobStatus({ status: "starting" });
-    api("/api/remote/execute", {
-      method: "POST",
-      body: JSON.stringify(body)
-    })
-      .then(function (data) {
-        state.activeJobId = data.job_id;
-        showMessage("远程 mock 任务已启动: " + data.job_id);
-        startJobPolling();
-      })
-      .catch(function (err) {
-        els.executeRemoteMock.disabled = false;
-        els.cancelRemoteJob.disabled = true;
-        renderRemoteJobStatus({ status: "failed", error: { message: (err && err.message) || "启动失败" } });
-        showError(err);
-      });
-  }
-
-  function cancelRemoteJob() {
-    if (!state.activeJobId) return;
-    api("/api/remote/jobs/" + encodeURIComponent(state.activeJobId) + "/cancel", {
-      method: "POST",
-      body: JSON.stringify({})
-    })
-      .then(function (data) {
-        showMessage(data.canceled ? "任务已取消。" : "任务无法取消（可能已结束）。");
-        stopJobPolling();
-        resetRemoteJobUI();
-      })
-      .catch(showError);
-  }
-
-  function startJobPolling() {
-    stopJobPolling();
-    state.jobPollTimer = window.setInterval(function () {
-      refreshJobStatus();
-    }, JOB_POLL_MS);
-    refreshJobStatus();
-  }
-
-  function stopJobPolling() {
-    if (state.jobPollTimer) {
-      window.clearInterval(state.jobPollTimer);
-      state.jobPollTimer = null;
-    }
-  }
-
-  function refreshJobStatus() {
-    if (!state.activeJobId) return;
-    api("/api/remote/jobs/" + encodeURIComponent(state.activeJobId))
-      .then(function (data) {
-        var job = data.job || data;
-        state.activeJob = job;
-        renderRemoteJobStatus(job);
-        if (job.status === "succeeded" || job.status === "failed" || job.status === "canceled") {
-          stopJobPolling();
-          resetRemoteJobUI();
-          refreshRemoteSessions();
-        }
-      })
-      .catch(function (err) {
-        stopJobPolling();
-        resetRemoteJobUI();
-        showError(err);
-      });
-  }
-
-  function resetRemoteJobUI() {
-    state.activeJobId = null;
-    state.activeJob = null;
-    els.executeRemoteMock.disabled = false;
-    els.cancelRemoteJob.disabled = true;
-  }
-
-  function renderRemoteJobStatus(job) {
-    if (!job || !job.status) {
-      els.remoteJobStatus.textContent = "暂无运行中任务。";
-      els.remoteJobStatus.className = "job-status";
-      return;
-    }
-    var status = job.status;
-    var appliedCount = 0;
-    var failureCount = 0;
-    if (job.result && job.result.data) {
-      var resultData = job.result.data;
-      appliedCount = Array.isArray(resultData.applied) ? resultData.applied.length : 0;
-      failureCount = Array.isArray(resultData.failures) ? resultData.failures.length : 0;
-    }
-    if (status === "starting" || status === "running") {
-      els.remoteJobStatus.className = "job-status running";
-      els.remoteJobStatus.textContent = "⏳ 运行中…  已命中 " + appliedCount + " 次" + (failureCount ? "，失败 " + failureCount + " 次" : "");
-    } else if (status === "succeeded") {
-      els.remoteJobStatus.className = "job-status succeeded";
-      els.remoteJobStatus.textContent = "✓ 完成 — 命中 " + appliedCount + " 次" + (failureCount ? "，失败 " + failureCount + " 次" : "");
-    } else if (status === "failed") {
-      var errMsg = (job.error && job.error.message) || "未知错误";
-      els.remoteJobStatus.className = "job-status failed";
-      els.remoteJobStatus.textContent = "✗ 失败: " + errMsg;
-    } else if (status === "canceled") {
-      els.remoteJobStatus.className = "job-status canceled";
-      els.remoteJobStatus.textContent = "⊘ 已取消";
-    }
-  }
-
-  function renderRemoteValidation(validation) {
-    els.remoteValidationBox.innerHTML = "";
-    els.remoteValidationBox.className = "validation";
-    if (!validation) {
-      els.remoteValidationBox.textContent = "编辑后点击「执行远程 Mock」会自动校验规则。";
-      return;
-    }
-    var ok = validation.ok !== false;
-    els.remoteValidationBox.className = "validation " + (ok ? "valid" : "invalid");
-    els.remoteValidationBox.textContent = ok ? "校验通过。" : "校验失败，请根据错误信息修正。";
-    var errors = validation.errors || validation.messages || [];
-    if (errors.length) {
-      var list = document.createElement("ul");
-      errors.forEach(function (entry) {
-        var li = document.createElement("li");
-        li.textContent = formatValidationError(entry);
-        list.appendChild(li);
-      });
-      els.remoteValidationBox.appendChild(list);
-    }
-  }
-
-  // ── Remote tab: sessions ───────────────────────────────
-
-  function refreshRemoteSessions() {
-    return api("/api/remote/sessions")
-      .then(function (data) {
-        state.remoteSessions = data.sessions || [];
-        renderRemoteSessions();
-      })
-      .catch(showError);
-  }
-
-  function openRemoteSession(sid) {
-    api("/api/remote/sessions/" + encodeURIComponent(sid))
-      .then(function (data) {
-        state.selectedRemoteSession = sid;
-        els.remoteSessionDetail.textContent = formatSessionDetail(data.session || data);
-        renderRemoteSessions();
-      })
-      .catch(showError);
   }
 
   // ── Status & rendering ─────────────────────────────────
@@ -672,23 +473,6 @@
     }
   }
 
-  function renderRemoteSessions() {
-    els.remoteSessionList.innerHTML = "";
-    if (!state.remoteSessions.length) {
-      els.remoteSessionList.appendChild(emptyNode("暂无远程会话。执行远程 Mock 后会生成会话快照。"));
-      return;
-    }
-    state.remoteSessions.forEach(function (session) {
-      var sid = String(session.session_id || session.sid || session.id || session.sessionId || "");
-      var item = buttonItem(sid === state.selectedRemoteSession, function () {
-        if (sid) openRemoteSession(sid);
-      });
-      var ruleCount = session.rule_count != null ? session.rule_count : session.ruleCount;
-      item.appendChild(itemMain(sid || "未知会话", session.host ? session.host + ":" + session.port : translateStatus(session.status) || "-", ruleCount ? ruleCount + " 条规则" : valueText(session)));
-      els.remoteSessionList.appendChild(item);
-    });
-  }
-
   // ── Utility functions ──────────────────────────────────
 
   function selectedTarget() {
@@ -710,56 +494,6 @@
     if (upper === "UP" || upper === "OK" || upper === "HEALTHY") return "正常";
     if (upper === "DOWN" || upper === "ERROR" || upper === "FAILED") return "异常";
     return text;
-  }
-
-  function translateStatus(value) {
-    var text = String(value || "");
-    if (!text) return "";
-    var lower = text.toLowerCase();
-    if (lower === "success" || lower === "finished" || lower === "completed") return "已完成";
-    if (lower === "running") return "运行中";
-    if (lower === "failed" || lower === "error") return "失败";
-    if (lower === "timeout" || lower === "timed_out") return "超时";
-    return text;
-  }
-
-  function formatSessionDetail(session) {
-    if (!session || typeof session !== "object") return "会话详情为空。";
-    var lines = [
-      "会话ID: " + valueText(session.session_id || session.sessionId || session.id || "-"),
-      "目标地址: " + valueText(session.host || "-") + ":" + valueText(session.port || "-"),
-      "规则数量: " + valueText(session.rule_count != null ? session.rule_count : session.ruleCount || 0),
-      "开始时间: " + formatTime(session.started_at || session.startedAt),
-      "结束时间: " + formatTime(session.finished_at || session.finishedAt)
-    ];
-    appendEventSection(lines, "命中记录", session.applied, formatAppliedEvent);
-    appendEventSection(lines, "超时记录", session.timeouts, function (entry) {
-      return "- 规则: " + valueText(entry && entry.rule_id || "-");
-    });
-    appendEventSection(lines, "失败记录", session.failures, function (entry) {
-      return "- 规则: " + valueText(entry && entry.rule_id || "-") + "，原因: " + valueText(entry && entry.message || "-");
-    });
-    appendEventSection(lines, "规则清单", session.rules, function (entry) {
-      var params = Array.isArray(entry && entry.parameterTypes) ? entry.parameterTypes.join(", ") : "";
-      return "- " + valueText(entry && entry.id || "-") + " / " + valueText(entry && entry.className || "-") + "#" + valueText(entry && entry.method || "-") + (params ? " (" + params + ")" : "");
-    });
-    return lines.join("\n");
-  }
-
-  function appendEventSection(lines, title, items, formatter) {
-    lines.push("");
-    lines.push(title + ":");
-    if (!Array.isArray(items) || !items.length) {
-      lines.push("- 无");
-      return;
-    }
-    items.forEach(function (entry) {
-      lines.push(formatter(entry || {}));
-    });
-  }
-
-  function formatAppliedEvent(entry) {
-    return "- 规则: " + valueText(entry && entry.rule_id || "-") + "，动作: " + translateAction(entry && entry.action) + "，次数: " + valueText(entry && entry.hit || 0);
   }
 
   function translateAction(value) {
@@ -879,10 +613,7 @@
       .replace(/Expected GET/g, "该接口只支持 GET")
       .replace(/Expected POST/g, "该接口只支持 POST")
       .replace(/route not found/g, "接口不存在")
-      .replace(/mock route not found/g, "mock 接口不存在")
-      .replace(/remote route not found/g, "远程会话接口不存在")
-      .replace(/remote-mock session not found:/g, "未找到远程会话:")
-      .replace(/job not found:/g, "未找到任务:");
+      .replace(/mock route not found/g, "mock 接口不存在");
   }
 
   function showMessage(text) {

@@ -11,15 +11,6 @@ import {
 } from "./mock-agent-client";
 import { listJavaProcesses } from "./java-utils";
 import { deleteMockScript, listMockScripts, readMockScript, writeMockScript } from "./mock-script-store";
-import { JobManager } from "./job-manager";
-import {
-  loadRemoteMockRulesFromContent,
-  listRemoteMockSessions,
-  runRemoteMock,
-  showRemoteMockSession,
-} from "./remote-mock";
-
-const remoteJobManager = new JobManager({ retentionSeconds: 600 });
 
 export type WebApiRequest = {
   method: string;
@@ -161,73 +152,6 @@ function handleMockScriptRoute(pid: number, parts: string[], request: WebApiRequ
   return error(405, "method_not_allowed", "Expected GET, PUT, or DELETE");
 }
 
-async function handleRemoteRoute(parts: string[], request: WebApiRequest): Promise<WebApiResponse> {
-  const subRoute = parts[2] ?? "";
-
-  // POST /api/remote/execute — start a remote-mock job
-  if (subRoute === "execute") {
-    const methodError = requireMethod(request, "POST");
-    if (methodError) return methodError;
-    const body = isPlainObject(request.body) ? request.body : {};
-    const host = firstString(body.host);
-    const port = body.port;
-    if (!host) return error(400, "bad_request", "host is required");
-    if (typeof port !== "number" || !Number.isInteger(port) || port <= 0) {
-      return error(400, "bad_request", "port must be a positive integer");
-    }
-    const rulesRaw = body.rules;
-    if (!Array.isArray(rulesRaw) || rulesRaw.length === 0) {
-      return error(400, "bad_request", "rules must be a non-empty array");
-    }
-    const ttlSeconds = typeof body.ttlSeconds === "number" && body.ttlSeconds > 0 ? body.ttlSeconds : 300;
-    const timeoutMs = typeof body.timeoutMs === "number" && body.timeoutMs > 0 ? body.timeoutMs : 3000;
-    const maxHits = typeof body.maxHits === "number" && Number.isInteger(body.maxHits) && body.maxHits > 0 ? body.maxHits : 1;
-    let rules;
-    try {
-      rules = loadRemoteMockRulesFromContent(JSON.stringify(rulesRaw), { timeoutMs, maxHits });
-    } catch (normalizeError) {
-      return error(400, "invalid_rules", String((normalizeError as Error).message));
-    }
-    const job = remoteJobManager.start("remote-mock", 0, () =>
-      runRemoteMock({ host, port, rules: rules!, ttlSeconds, timeoutMs })
-    );
-    return ok({ job_id: job.job_id, status: job.status });
-  }
-
-  // GET /api/remote/jobs — list jobs
-  if (subRoute === "jobs") {
-    const methodError = requireMethod(request, "GET");
-    if (methodError) return methodError;
-    if (!parts[3]) {
-      return ok({ jobs: remoteJobManager.list() });
-    }
-    // GET /api/remote/jobs/{jobId}
-    const jobId = parts[3];
-    if (parts[4] === "cancel") {
-      // POST /api/remote/jobs/{jobId}/cancel
-      const cancelMethodError = requireMethod(request, "POST");
-      if (cancelMethodError) return cancelMethodError;
-      const canceled = remoteJobManager.cancel(jobId);
-      return ok({ canceled });
-    }
-    const job = remoteJobManager.get(jobId);
-    if (!job) return error(404, "not_found", `job not found: ${jobId}`);
-    return ok({ job });
-  }
-
-  // GET /api/remote/sessions[/{sessionId}]
-  if (subRoute === "sessions") {
-    const methodError = requireMethod(request, "GET");
-    if (methodError) return methodError;
-    if (!parts[3]) {
-      return ok({ sessions: listRemoteMockSessions() });
-    }
-    return ok({ session: showRemoteMockSession(parts[3]) });
-  }
-
-  return error(404, "not_found", "remote route not found");
-}
-
 export async function dispatchWebApi(request: WebApiRequest): Promise<WebApiResponse> {
   try {
     const parts = pathParts(request.path);
@@ -252,9 +176,6 @@ export async function dispatchWebApi(request: WebApiRequest): Promise<WebApiResp
     }
     if (parts[1] === "mock") {
       return await handleMockRoute(parts, request);
-    }
-    if (parts[1] === "remote") {
-      return await handleRemoteRoute(parts, request);
     }
     return error(404, "not_found", "route not found");
   } catch (errorValue) {

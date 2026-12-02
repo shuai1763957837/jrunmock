@@ -53,14 +53,14 @@ describe("packaging", () => {
 
   it("should document mock agent usage", () => {
     const readme = loadReadme();
-    expect(readme).toContain("Mock agent");
+    expect(readme).toContain("The agent is resolved");
     expect(readme).toContain("mock-agent/target/jrunmock-agent.jar");
     expect(readme).toContain("vendor/jrunmock-agent/jrunmock-agent.jar");
     expect(readme).toContain("JM_MOCK_AGENT_JAR");
     expect(readme).toContain(".mock.json");
-    expect(readme).toContain('"className": "com.example.PricingService"');
+    expect(readme).toContain('"className": "com.example.EchoService"');
     expect(readme).toContain('"parameterTypes": ["java.lang.String"]');
-    expect(readme).toContain('"returns": {');
+    expect(readme).toContain('"returns": "mocked-echo"');
     expect(readme).toContain('"throws": {');
     expect(readme).not.toContain("class: com.example.PricingService");
     expect(readme).not.toContain("action: throw");
@@ -69,9 +69,6 @@ describe("packaging", () => {
     expect(readme).toContain("jrunmock mock attach --pid 12345 --script-dir");
     expect(readme).toContain("jrunmock mock reload --pid 12345");
     expect(readme).toContain("jrunmock mock list --pid 12345");
-    expect(readme).toContain("jrunmock mock reset --pid 12345");
-    expect(readme).toContain("jrunmock remote-mock --help");
-    expect(readme).toContain("远程 JVM 已开放的 JDWP debug 端口");
-    expect(readme).toContain("JDK 8-21");
+    expect(readme).toContain("JDK 8–21");
   });
 });

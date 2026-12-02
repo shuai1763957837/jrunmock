@@ -18,12 +18,6 @@ import {
 } from "./mock-agent-client";
 import { renderResult, toPublicResultPayload } from "./output";
 import { discoverEnvironment, listJavaProcesses } from "./java-utils";
-import {
-  loadRemoteMockRules,
-  remoteMockErrorPayload,
-  runRemoteMock,
-  type RemoteMockRule,
-} from "./remote-mock";
 import { startWebServer } from "./web-server";
 import { handleLocalcall } from "./localcall";
 
@@ -56,17 +50,6 @@ function parseOptionalNumber(value: unknown, flagName: string): number | undefin
     return parseNumber(value, flagName);
   }
   throw new CliValidationError(`Invalid integer value for ${flagName}`);
-}
-
-function parseOptionalPositiveInteger(value: unknown, flagName: string): number | undefined {
-  if (value == null || value === false) {
-    return undefined;
-  }
-  const parsed = typeof value === "number" ? value : Number(String(value).trim());
-  if (!Number.isInteger(parsed) || parsed <= 0) {
-    throw new CliValidationError(`Invalid positive integer value for ${flagName}`);
-  }
-  return parsed;
 }
 
 function parseString(value: unknown): string | undefined {
@@ -116,7 +99,7 @@ function parseWithConfig(
   };
 }
 
-/** Render a raw result payload (mock-agent / remote-mock contract) as CLI output. */
+/** Render a raw result payload (mock-agent contract) as CLI output. */
 function renderPayload(payload: Record<string, unknown>): CommandResult {
   const renderedPayload = toPublicResultPayload(payload);
   const success = Boolean(payload.success ?? true);
@@ -272,88 +255,6 @@ async function handleMock(args: string[]): Promise<CommandResult> {
   }
 }
 
-async function handleRemoteMock(args: string[]): Promise<CommandResult> {
-  try {
-    const { values } = parseWithConfig(args, {
-      host: { type: "string" },
-      port: { type: "string" },
-      rules: { type: "string" },
-      "max-hits": { type: "string" },
-      "ttl-seconds": { type: "string", default: "300" },
-      "timeout-ms": { type: "string", default: "3000" },
-    });
-    const host = requireCliString(values.host, "--host");
-    const port = requireCliNumber(values.port, "--port");
-    const timeoutMs = parseOptionalNumber(values["timeout-ms"], "--timeout-ms") ?? 3000;
-    const ttlSeconds = parseOptionalNumber(values["ttl-seconds"], "--ttl-seconds") ?? 300;
-    const maxHits = parseOptionalPositiveInteger(values["max-hits"], "--max-hits") ?? 1;
-    const rulesPath = requireCliString(values.rules, "--rules");
-    const rules = loadRemoteMockRules(rulesPath, { timeoutMs, maxHits });
-    const payload = await runRemoteMock({
-      host,
-      port,
-      rules,
-      ttlSeconds,
-      timeoutMs,
-    });
-    return renderPayload(payload);
-  } catch (error) {
-    return renderPayload(remoteMockErrorPayload(error));
-  }
-}
-
-async function handleRemoteWatch(args: string[]): Promise<CommandResult> {
-  try {
-    const { values, positionals } = parseWithConfig(args, {
-      host: { type: "string" },
-      port: { type: "string" },
-      "max-hits": { type: "string", default: "1" },
-      "ttl-seconds": { type: "string", default: "300" },
-      "timeout-ms": { type: "string", default: "3000" },
-      when: { type: "string" },
-      "parameter-types": { type: "string" },
-      "expand-depth": { type: "string", default: "3" },
-    });
-    const host = requireCliString(values.host, "--host");
-    const port = requireCliNumber(values.port, "--port");
-    const timeoutMs = parseOptionalNumber(values["timeout-ms"], "--timeout-ms") ?? 3000;
-    const ttlSeconds = parseOptionalNumber(values["ttl-seconds"], "--ttl-seconds") ?? 300;
-    const maxHits = parseOptionalPositiveInteger(values["max-hits"], "--max-hits") ?? 1;
-    const expandDepth = parseOptionalNumber(values["expand-depth"], "--expand-depth") ?? 3;
-
-    const classMethod = positionals[0];
-    if (!classMethod || !classMethod.includes(".")) {
-      throw new Error("Expected className.methodName as first positional argument (e.g. com.example.UserService.queryName)");
-    }
-    const lastDot = classMethod.lastIndexOf(".");
-    const className = classMethod.slice(0, lastDot);
-    const methodName = classMethod.slice(lastDot + 1);
-
-    const when = parseString(values.when) ?? "";
-    const parameterTypesStr = parseString(values["parameter-types"]) ?? "";
-    const parameterTypes = parameterTypesStr ? parameterTypesStr.split(",").map((s) => s.trim()).filter(Boolean) : [];
-
-    const rules: RemoteMockRule[] = [{
-      id: `watch-${className}.${methodName}`,
-      className,
-      method: methodName,
-      parameterTypes,
-      when,
-      enabled: true,
-      priority: 0,
-      maxHits,
-      timeoutMs,
-      observe: true,
-      expandDepth,
-    }];
-
-    const payload = await runRemoteMock({ host, port, rules, ttlSeconds, timeoutMs });
-    return renderPayload(payload);
-  } catch (error) {
-    return renderPayload(remoteMockErrorPayload(error));
-  }
-}
-
 async function handleWeb(args: string[]): Promise<CommandResult> {
   const { values } = parseWithConfig(args, {
     port: { type: "string" },
@@ -439,8 +340,6 @@ export async function executeCli(argv: string[]): Promise<CommandResult> {
   if (first === "list") return await handleList([second, ...rest].filter((item): item is string => item != null));
   if (first === "mock") return await handleMock([second, ...rest].filter((item): item is string => item != null));
   if (first === "localcall") return await handleLocalcall([second, ...rest].filter((item): item is string => item != null));
-  if (first === "remote-mock") return await handleRemoteMock([second, ...rest].filter((item): item is string => item != null));
-  if (first === "remote-watch") return await handleRemoteWatch([second, ...rest].filter((item): item is string => item != null));
   if (first === "web") return await handleWeb([second, ...rest].filter((item): item is string => item != null));
   if (first === "bridge") return await handleBridge([second, ...rest].filter((item): item is string => item != null));
   return {

@@ -2,7 +2,7 @@
 
 English | [中文](README.zh-CN.md)
 
-Runtime JVM mock for local debugging and automation. The CLI is `jrunmock`; the agent is `jrunmock-agent.jar` (`io.jrunmock`, Byte Buddy). Load JSON `.mock.json` rules into a running process with attach or `-javaagent`, or use an existing JDWP debug port for short-lived remote mock and watch. The target JVM can be JDK 8 through 21. This repository is licensed under the MIT License.
+Runtime JVM mock for local debugging and automation. The CLI is `jrunmock`; the agent is `jrunmock-agent.jar` (`io.jrunmock`, Byte Buddy). Load JSON `.mock.json` rules into a running process with attach or `-javaagent`. The target JVM can be JDK 8 through 21. This repository is licensed under the MIT License.
 
 Middleware-specific forwarding is not built into the core. Install a jrunmock plugin if you need extra rule kinds or control-plane routes; see [docs/plugins.md](docs/plugins.md).
 
@@ -10,7 +10,6 @@ Middleware-specific forwarding is not built into the core. Install a jrunmock pl
 
 - Node.js 20 or later (CLI)
 - A JDK with `java` and `jps` on `PATH`
-- `javac` is recommended; without it, the remote-mock / remote-watch helper cannot be compiled
 - Maven 3.x, for building the agent jar
 - Target JVM: JDK 8–21
 
@@ -130,7 +129,7 @@ Common fields:
 | `script` | `{ "mvel": "...", "timeoutMs": 5000, "onTimeout": "throw" }`. `onTimeout` is `throw` (default), `fallback`, or `return` |
 | `enabled` | Defaults to true |
 | `priority` | Integer match priority |
-| `maxHits` | Optional positive integer; after the cap, the original method runs. Unset means no cap for local mock. `remote-mock` falls back to `--max-hits` (default 1) |
+| `maxHits` | Optional positive integer; after the cap, the original method runs. Unset means no cap |
 
 The agent does not instrument JDK bootstrap classes (`java.*`, `javax.*`, and similar). Void methods can be mocked: a `throws` rule still throws, and a `returns` rule skips the original body.
 
@@ -188,18 +187,9 @@ After a late attach, the agent looks for an existing Spring `ApplicationContext`
 
 Starting the process with `-javaagent` also installs a capture so the context can be recorded during refresh.
 
-## Web console, remote JDWP, and the CLI bridge
+## Web console and the CLI bridge
 
-`jrunmock web` starts a Chinese-language UI on `http://127.0.0.1:18680` (override with `--port` or `JRUNMOCK_WEB_PORT`). It is bound to `127.0.0.1`; the Host header must be `127.0.0.1` or `localhost`. Starting the UI also starts the CLI bridge on `127.0.0.1:37042` if it is not already running. Use the UI to scan JVMs, attach, edit `.mock.json`, reload, and inspect rules, metrics, and remote-mock snapshots.
-
-`jrunmock remote-mock` and `jrunmock remote-watch` connect to an existing JDWP debug port. They do not attach the mock agent. Use them for short, low-frequency sessions; do not share that JDWP port with an IDE at the same time.
-
-```bash
-jrunmock remote-mock --host 127.0.0.1 --port 5005 --rules ./remote.mock.json
-jrunmock remote-watch com.example.UserService.queryName --host 127.0.0.1 --port 5005
-```
-
-Defaults: `--max-hits 1`, `--ttl-seconds 300`, `--timeout-ms 3000`. Session snapshots are written under `~/.jrunmock/remote-mock/`.
+`jrunmock web` starts a Chinese-language UI on `http://127.0.0.1:18680` (override with `--port` or `JRUNMOCK_WEB_PORT`). It is bound to `127.0.0.1`; the Host header must be `127.0.0.1` or `localhost`. Starting the UI also starts the CLI bridge on `127.0.0.1:37042` if it is not already running. Use the UI to scan JVMs, attach, edit `.mock.json`, reload, and inspect rules and metrics.
 
 `jrunmock bridge` starts only the CLI bridge (default `127.0.0.1:37042`). `cli` rules in `.mock.json` can POST to `/cli-exec` to run a local command.
 
@@ -229,7 +219,7 @@ The CLI also loads JavaScript modules from `JRUNMOCK_PLUGIN_DIR` and `dist/plugi
 
 ## Safety
 
-The control plane and the web console are loopback-only and unauthenticated. Mock rules change return values or exceptions in the target JVM; remote-mock does the same over JDWP; peer forward redirects a call to another local process. Confirm the target pid, the rule scope, and how you will restore behavior before using this on a shared or production process.
+The control plane and the web console are loopback-only and unauthenticated. Mock rules change return values or exceptions in the target JVM; peer forward redirects a call to another local process. Confirm the target pid, the rule scope, and how you will restore behavior before using this on a shared or production process.
 
 ## License
 

@@ -9,7 +9,6 @@ describe("help-text", () => {
     expect(result.exitCode).toBe(0);
     expect(result.output).toContain("jrunmock --help");
     expect(result.output).toContain("jrunmock list");
-    expect(result.output).toContain("jrunmock remote-mock");
     expect(result.output).toContain("jrunmock mock");
     expect(result.output).not.toContain("jrc");
     expect(() => JSON.parse(result.output)).toThrow();
@@ -40,14 +39,22 @@ describe("help-text", () => {
     expect(attachResult.output).toContain("jrunmock mock attach --pid 12345 --script-dir");
   });
 
-  it("should render remote-mock and remote-watch help", async () => {
-    const remoteMock = await executeCli(["remote-mock", "--help"]);
-    expect(remoteMock.output).toContain("jrunmock remote-mock --help");
-    expect(remoteMock.output).toContain("--rules");
+  it("should reject removed remote-mock and remote-watch commands", async () => {
+    const remoteMockHelp = await executeCli(["remote-mock", "--help"]);
+    expect(remoteMockHelp.exitCode).not.toBe(0);
+    expect(remoteMockHelp.output).toContain("未知帮助主题");
 
-    const remoteWatch = await executeCli(["remote-watch", "--help"]);
-    expect(remoteWatch.output).toContain("jrunmock remote-watch --help");
-    expect(remoteWatch.output).toContain("--expand-depth");
+    const remoteWatchHelp = await executeCli(["remote-watch", "--help"]);
+    expect(remoteWatchHelp.exitCode).not.toBe(0);
+    expect(remoteWatchHelp.output).toContain("未知帮助主题");
+
+    const remoteMock = await executeCli(["remote-mock", "--host", "127.0.0.1", "--port", "5005"]);
+    expect(remoteMock.exitCode).not.toBe(0);
+    expect(remoteMock.output).toContain("No such command");
+
+    const remoteWatch = await executeCli(["remote-watch", "com.example.UserService.queryName", "--host", "127.0.0.1", "--port", "5005"]);
+    expect(remoteWatch.exitCode).not.toBe(0);
+    expect(remoteWatch.output).toContain("No such command");
   });
 
   it("should render localcall, web, and bridge help", async () => {

@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文
 
-面向本地调试和自动化的运行时 JVM mock。命令行工具是 `jrunmock`，Agent 是 `jrunmock-agent.jar`（包名 `io.jrunmock`，基于 Byte Buddy）。通过 attach 或 `-javaagent`，把 JSON 格式的 `.mock.json` 规则加载到正在运行的进程里；也可以连到已有的 JDWP 调试端口，做短时的 remote mock 和 watch。目标 JVM 支持 JDK 8 到 21。本仓库使用 MIT 许可证。
+面向本地调试和自动化的运行时 JVM mock。命令行工具是 `jrunmock`，Agent 是 `jrunmock-agent.jar`（包名 `io.jrunmock`，基于 Byte Buddy）。通过 attach 或 `-javaagent`，把 JSON 格式的 `.mock.json` 规则加载到正在运行的进程里。目标 JVM 支持 JDK 8 到 21。本仓库使用 MIT 许可证。
 
 特定中间件的转发能力不在核心里。如果需要额外的规则类型或控制面接口，请安装 jrunmock 插件，详见 [docs/plugins.md](docs/plugins.md)。
 
@@ -10,7 +10,6 @@
 
 - 命令行需要 Node.js 20 或更高版本
 - `PATH` 中要有带 `java` 和 `jps` 的 JDK
-- 建议同时有 `javac`；没有的话，无法编译 remote-mock / remote-watch 的辅助程序
 - 构建 Agent jar 需要 Maven 3.x
 - 目标 JVM：JDK 8–21
 
@@ -130,7 +129,7 @@ attach 会把运行时状态写到 `~/.jrunmock/mock-agent-<pid>.json`（pid、�
 | `script` | `{ "mvel": "...", "timeoutMs": 5000, "onTimeout": "throw" }`。`onTimeout` 可以是 `throw`（默认）、`fallback` 或 `return` |
 | `enabled` | 默认为 true |
 | `priority` | 整数匹配优先级 |
-| `maxHits` | 可选正整数；达到上限后走原方法。本地 mock 不设置即表示没有上限。`remote-mock` 会回退到 `--max-hits`（默认 1） |
+| `maxHits` | 可选正整数；达到上限后走原方法。不设置即表示没有上限 |
 
 Agent 不会插桩 JDK 引导类（`java.*`、`javax.*` 等）。void 方法也可以 mock：`throws` 规则仍然会抛异常，`returns` 规则会跳过原方法体。
 
@@ -188,18 +187,9 @@ Agent 只监听 `127.0.0.1`，没有鉴权，面向本机使用。
 
 用 `-javaagent` 启动进程时，还会安装捕获逻辑，以便在上下文刷新过程中记录它。
 
-## Web 控制台、远程 JDWP 和命令行桥
+## Web 控制台和命令行桥
 
-`jrunmock web` 会在 `http://127.0.0.1:18680` 启动中文界面（可用 `--port` 或 `JRUNMOCK_WEB_PORT` 覆盖）。它只绑定 `127.0.0.1`；Host 头必须是 `127.0.0.1` 或 `localhost`。启动界面时，如果命令行桥还没运行，也会一起在 `127.0.0.1:37042` 拉起。可以用这个界面扫描 JVM、attach、编辑 `.mock.json`、reload，以及查看规则、指标和 remote-mock 快照。
-
-`jrunmock remote-mock` 和 `jrunmock remote-watch` 连接到已有的 JDWP 调试端口，不会 attach mock Agent。它们适合短时、低频的会话；不要和 IDE 同时占用同一个 JDWP 端口。
-
-```bash
-jrunmock remote-mock --host 127.0.0.1 --port 5005 --rules ./remote.mock.json
-jrunmock remote-watch com.example.UserService.queryName --host 127.0.0.1 --port 5005
-```
-
-默认值：`--max-hits 1`，`--ttl-seconds 300`，`--timeout-ms 3000`。会话快照写在 `~/.jrunmock/remote-mock/` 下。
+`jrunmock web` 会在 `http://127.0.0.1:18680` 启动中文界面（可用 `--port` 或 `JRUNMOCK_WEB_PORT` 覆盖）。它只绑定 `127.0.0.1`；Host 头必须是 `127.0.0.1` 或 `localhost`。启动界面时，如果命令行桥还没运行，也会一起在 `127.0.0.1:37042` 拉起。可以用这个界面扫描 JVM、attach、编辑 `.mock.json`、reload，以及查看规则和指标。
 
 `jrunmock bridge` 只启动命令行桥（默认 `127.0.0.1:37042`）。`.mock.json` 里的 `cli` 规则可以通过 POST `/cli-exec` 执行本机命令。
 
@@ -229,7 +219,7 @@ jrunmock remote-watch com.example.UserService.queryName --host 127.0.0.1 --port 
 
 ## 安全
 
-控制面和 Web 控制台只监听本机回环地址，并且没有鉴权。Mock 规则会改变目标 JVM 中的返回值或异常；remote-mock 通过 JDWP 做同样的事；进程间转发会把调用转到另一个本地进程。在共享或生产进程上使用前，请确认目标 pid、规则范围，以及如何恢复原行为。
+控制面和 Web 控制台只监听本机回环地址，并且没有鉴权。Mock 规则会改变目标 JVM 中的返回值或异常；进程间转发会把调用转到另一个本地进程。在共享或生产进程上使用前，请确认目标 pid、规则范围，以及如何恢复原行为。
 
 ## 许可证
 
