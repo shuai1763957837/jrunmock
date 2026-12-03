@@ -41,6 +41,14 @@ npm test
 mvn -B -f mock-agent/pom.xml verify   # unit tests, then process-level AgentLifecycleIT
 ```
 
+## Use with a coding agent
+
+Install the official skill so a coding agent can drive the CLI:
+
+```bash
+npx skills add https://github.com/shuai1763957837/jrunmock
+```
+
 ## Quick start
 
 List local JVMs, then attach to one pid. Later commands must pass the same `--pid`; jrunmock does not remember the last target.

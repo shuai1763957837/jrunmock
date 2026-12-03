@@ -41,6 +41,14 @@ npm test
 mvn -B -f mock-agent/pom.xml verify   # 先跑单元测试，再跑进程级 AgentLifecycleIT
 ```
 
+## 给编码助手使用
+
+安装官方 skill 后，编码助手就可以按官方 CLI 来挂规则、观察输出、reload 换场景：
+
+```bash
+npx skills add https://github.com/shuai1763957837/jrunmock
+```
+
 ## 快速开始
 
 先列出本机 JVM，再 attach 到其中一个 pid。之后的命令必须带上同一个 `--pid`；jrunmock 不会记住上一次的目标进程。
