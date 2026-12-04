@@ -5,7 +5,8 @@ import { spawn } from "node:child_process";
 import { settings } from "./config";
 import { DEFAULT_WEB_PORT, EXIT_CODE_ATTACH_ERROR } from "./constants";
 import { getMockAgentHealth, type MockAgentEndpoint } from "./mock-agent-client";
-import { resolveAttachJavaPath, resolveToolsJar } from "./java-utils";
+import { pidExists, resolveAttachJavaPath, resolveToolsJar } from "./java-utils";
+import { CodedError } from "./errors";
 
 type MockAgentStatus = MockAgentEndpoint & {
   pid: number;
@@ -383,9 +384,41 @@ async function spawnAttachAndWait(options: {
   throw new Error(`Timed out waiting for mock agent on ${status.host}:${status.port}. See ${logFile} for launcher output.`);
 }
 
+function assertScriptDirIsDirectory(scriptDir: string): void {
+  let isDirectory = false;
+  try {
+    isDirectory = fs.statSync(scriptDir).isDirectory();
+  } catch {
+    isDirectory = false;
+  }
+  if (!isDirectory) {
+    throw new CodedError(
+      `Mock script directory does not exist or is not a directory: ${scriptDir}`,
+      "script_dir_not_found",
+      [
+        "Create the directory or pass an existing directory to --script-dir.",
+        "Check the path spelling and permissions.",
+      ],
+    );
+  }
+}
+
+function assertTargetPidExists(pid: number): void {
+  if (!pidExists(pid)) {
+    throw new CodedError(
+      `Target JVM pid ${pid} does not exist (no such process).`,
+      "pid_not_found",
+      ["Run `jrunmock list` to find a live JVM pid, then retry with that --pid."],
+    );
+  }
+}
+
 export async function attachMockAgent(options: AttachMockAgentOptions): Promise<Record<string, unknown>> {
-  const agentJar = resolveMockAgentJar();
   const scriptDir = resolveScriptDir(options.scriptDir);
+  // Validate the script directory and target pid before launching, so a bad path does not overwrite an existing status file.
+  assertScriptDirIsDirectory(scriptDir);
+  assertTargetPidExists(options.pid);
+  const agentJar = resolveMockAgentJar();
   const port = resolvePort(options.pid, options.port);
   const existing = loadStatus(options.pid);
   if (
@@ -426,16 +459,40 @@ export async function attachMockAgent(options: AttachMockAgentOptions): Promise<
   };
 }
 
+function summarizeLauncherFailure(message: string, pid?: number): string | null {
+  if (/no such process|non[- ]?existent (process|jvm)|No such process/i.test(message)) {
+    return pid != null
+      ? `Target JVM pid ${pid} does not exist (no such process).`
+      : "Target JVM pid does not exist (no such process).";
+  }
+  if (/ClassNotFoundException:\s*com\.sun\.tools\.attach\.VirtualMachine/.test(message)) {
+    return "The java used to launch the mock agent has no attach API (com.sun.tools.attach.VirtualMachine); it looks like a pure JRE.";
+  }
+  return null;
+}
+
 export function errorToMockAttachPayload(error: unknown, pid?: number): Record<string, unknown> {
+  const rawMessage = String((error as Error).message);
+  const coded = error instanceof CodedError ? error : null;
+  const summary = coded ? null : summarizeLauncherFailure(rawMessage, pid);
+  const errorCode = coded?.errorCode
+    ?? (summary?.includes("does not exist") ? "pid_not_found" : summary ? "attach_java_unsupported" : "mock_agent_attach_failed");
+  const suggestions = coded
+    ? coded.suggestedNextActions
+    : errorCode === "pid_not_found"
+      ? ["Run `jrunmock list` to find a live JVM pid, then retry with that --pid."]
+      : errorCode === "attach_java_unsupported"
+        ? ["Set JRUNMOCK_JAVA_PATH to a full JDK (JDK 8 with lib/tools.jar, or JDK 9+) and retry attach."]
+        : ["Check target pid, mock agent jar path, and mock script directory."];
   return {
     success: false,
-    message: String((error as Error).message),
+    message: summary ? `${summary}\n${rawMessage}` : rawMessage,
     exit_code: EXIT_CODE_ATTACH_ERROR,
     error_type: "AttachError",
-    error_code: "mock_agent_attach_failed",
+    error_code: errorCode,
     category: "runtime",
     retryable: true,
-    suggested_next_actions: ["Check target pid, mock agent jar path, and mock script directory."],
+    suggested_next_actions: suggestions,
     pid,
     details: {},
   };

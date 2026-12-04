@@ -56,11 +56,14 @@ skill 会先检查本机有没有可用的 `jrunmock`。命令不存在或 `jrun
 先列出本机 JVM，再 attach 到其中一个 pid。之后的命令必须带上同一个 `--pid`；jrunmock 不会记住上一次的目标进程。
 
 ```bash
+jrunmock --version
 jrunmock list
 jrunmock mock attach --pid 12345 --script-dir ./scripts
 jrunmock mock list --pid 12345
 jrunmock mock reload --pid 12345
 ```
+
+`jrunmock --version`、`-v`、`-V` 和 `version` 会打印本包 `package.json` 里的版本号。
 
 attach 时必须指定 `--script-dir`。该目录里的规则文件都必须以 `.mock.json` 结尾。
 
@@ -203,6 +206,14 @@ Agent 只监听 `127.0.0.1`，没有鉴权，面向本机使用。
 
 `jrunmock bridge` 只启动命令行桥（默认 `127.0.0.1:37042`）。`.mock.json` 里的 `cli` 规则可以通过 POST `/cli-exec` 执行本机命令。
 
+命令行桥只绑定 `127.0.0.1`，并对 `POST /cli-exec` 做三项校验，避免浏览器通过 CSRF 或 DNS rebinding 在本机执行命令：
+
+- `Host` 必须是 `127.0.0.1`、`localhost` 或 `[::1]`。缺失的 Host 也会被拒绝。
+- `Origin` 必须缺失（Java 客户端不发送它）或是本机回环来源。其他来源返回 HTTP 403。
+- `Content-Type` 必须是 `application/json`。`text/plain` 这类浏览器简单请求返回 HTTP 415。
+
+在 Windows 上，只有目标命令是 `.cmd` 或 `.bat` 时才经 shell 执行。`.exe` 直接执行。
+
 ## 插件
 
 实现 `io.jrunmock.spi.JrunmockPlugin`，并在 `META-INF/services/io.jrunmock.spi.JrunmockPlugin` 中声明。插件可以注册额外的转发模式、类型匹配器和 HTTP 路由。Agent 会从这些位置加载 jar：Agent 参数 `plugins` / `pluginDir`、`JRUNMOCK_PLUGIN_DIR`、Agent jar 旁边的 `plugins/` 目录或 `jrunmock-plugin-*.jar`，以及 Agent 类路径上的 `ServiceLoader`。
@@ -220,7 +231,7 @@ Agent 只监听 `127.0.0.1`，没有鉴权，面向本机使用。
 | `JRUNMOCK_PORT` / `JM_MOCK_PORT` | 请求的控制端口；`0` 或未设置时使用按 pid 计算的默认值 |
 | `JRUNMOCK_WEB_PORT` / `JM_WEB_PORT` | Web 控制台端口，默认 `18680` |
 | `JRUNMOCK_STATE_DIR` / `JM_STATE_DIR` | 状态目录，默认 `~/.jrunmock`。如果已经存在 `~/.jmock` 且还没有 `~/.jrunmock`，则沿用旧目录 |
-| `JRUNMOCK_JAVA_PATH` / `JM_JAVA_PATH` | 显式指定的 `java` 可执行文件 |
+| `JRUNMOCK_JAVA_PATH` / `JM_JAVA_PATH` | 显式指定的 `java` 可执行文件。设置后 attach 始终使用它。如果目标进程是纯 JRE（没有 `tools.jar`，也没有 `jdk.attach`），否则会回退到 `JAVA_HOME` 或 `PATH` 中的 JDK |
 | `JRUNMOCK_ATTACH_TIMEOUT_SECONDS` / `JM_ATTACH_TIMEOUT_SECONDS` | attach 等待时间，默认 120 秒 |
 | `JRUNMOCK_PLUGIN_DIR` / `JM_PLUGIN_DIR` | 插件目录：Agent 用 jar，命令行用 `.js` 模块 |
 | `JRUNMOCK_PLUGIN_JAR` / `JM_PLUGIN_JAR` | 命令行 attach 时显式指定的插件 jar |

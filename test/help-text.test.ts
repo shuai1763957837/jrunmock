@@ -10,6 +10,7 @@ describe("help-text", () => {
     expect(result.output).toContain("jrunmock --help");
     expect(result.output).toContain("jrunmock list");
     expect(result.output).toContain("jrunmock mock");
+    expect(result.output).toContain("jrunmock --version");
     expect(result.output).not.toContain("jrc");
     expect(() => JSON.parse(result.output)).toThrow();
   });
@@ -61,12 +62,17 @@ describe("help-text", () => {
     const localcall = await executeCli(["localcall", "--help"]);
     expect(localcall.output).toContain("jrunmock localcall --help");
     expect(localcall.output).toContain("--domain");
+    expect(localcall.output).toContain("~/.jrunmock");
+    expect(localcall.output).toContain("~/.jmock");
+    expect(localcall.output).not.toContain("--project");
 
     const web = await executeCli(["web", "--help"]);
     expect(web.output).toContain("jrunmock web --help");
 
     const bridge = await executeCli(["bridge", "--help"]);
     expect(bridge.output).toContain("jrunmock bridge --help");
+    expect(bridge.output).toContain("application/json");
+    expect(bridge.output).toContain(".cmd");
   });
 
   it("should reject removed jrunmock help subcommand", async () => {
