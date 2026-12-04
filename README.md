@@ -43,11 +43,13 @@ mvn -B -f mock-agent/pom.xml verify   # unit tests, then process-level AgentLife
 
 ## Use with a coding agent
 
-Install the official skill so a coding agent can drive the CLI:
+This command installs the official skill only. It does not install the `jrunmock` CLI:
 
 ```bash
 npx skills add https://github.com/shuai1763957837/jrunmock
 ```
+
+The skill then checks for `jrunmock` and, when the command is missing or `jrunmock --help` fails, builds and installs the CLI from this GitHub repository. Follow [skills/jrunmock/SKILL.md](skills/jrunmock/SKILL.md). The CLI is not published to the npm registry; build it with the steps in [Build from source](#build-from-source).
 
 ## Quick start
 

@@ -43,11 +43,13 @@ mvn -B -f mock-agent/pom.xml verify   # 先跑单元测试，再跑进程级 Age
 
 ## 给编码助手使用
 
-安装官方 skill 后，编码助手就可以按官方 CLI 来挂规则、观察输出、reload 换场景：
+下面这条命令只安装官方 skill，不会安装 `jrunmock` 命令行：
 
 ```bash
 npx skills add https://github.com/shuai1763957837/jrunmock
 ```
+
+skill 会先检查本机有没有可用的 `jrunmock`。命令不存在或 `jrunmock --help` 失败时，它会从本 GitHub 仓库编译并安装命令行。步骤见 [skills/jrunmock/SKILL.md](skills/jrunmock/SKILL.md)。命令行还没有发布到 npm，请按 [从源码构建](#从源码构建) 编译。
 
 ## 快速开始
 
