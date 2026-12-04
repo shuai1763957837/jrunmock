@@ -231,7 +231,7 @@ The CLI also loads JavaScript modules from `JRUNMOCK_PLUGIN_DIR` and `dist/plugi
 | `JRUNMOCK_PORT` / `JM_MOCK_PORT` | Requested control port; `0` or unset uses the pid-derived default |
 | `JRUNMOCK_WEB_PORT` / `JM_WEB_PORT` | Web console port, default `18680` |
 | `JRUNMOCK_STATE_DIR` / `JM_STATE_DIR` | State directory, default `~/.jrunmock`. If `~/.jmock` exists and `~/.jrunmock` does not, the legacy directory is used |
-| `JRUNMOCK_JAVA_PATH` / `JM_JAVA_PATH` | Explicit `java` executable. When set, attach always uses it. If the target process is a pure JRE (no `tools.jar` and no `jdk.attach`), attach otherwise falls back to a JDK from `JAVA_HOME` or `PATH` |
+| `JRUNMOCK_JAVA_PATH` / `JM_JAVA_PATH` | Explicit `java` executable. When set, attach always uses it. When unset, a pure-JRE target (no `tools.jar` and no `jdk.attach`) falls back to a JDK from `JAVA_HOME` or `PATH` |
 | `JRUNMOCK_ATTACH_TIMEOUT_SECONDS` / `JM_ATTACH_TIMEOUT_SECONDS` | Attach wait, default 120 seconds |
 | `JRUNMOCK_PLUGIN_DIR` / `JM_PLUGIN_DIR` | Directory of plugin jars (agent) or `.js` modules (CLI) |
 | `JRUNMOCK_PLUGIN_JAR` / `JM_PLUGIN_JAR` | Explicit plugin jar for CLI attach |

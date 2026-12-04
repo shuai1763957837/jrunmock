@@ -314,7 +314,8 @@ function requireCliString(value: unknown, flagName: string): string {
 /** Best-effort pid extraction for error reporting (never throws). */
 function peekPid(rest: string[], includeScriptDir = false): number | undefined {
   try {
-    const { values } = parseWithConfig(rest, mockOptions(includeScriptDir, includeScriptDir));
+    const options = includeScriptDir ? mockOptions(true, true) : mockOptions(false, false, true);
+    const { values } = parseWithConfig(rest, options);
     return parseOptionalNumber(values.pid, "--pid");
   } catch {
     return undefined;

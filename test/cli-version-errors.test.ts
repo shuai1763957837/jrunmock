@@ -73,6 +73,17 @@ describe("cli error codes", () => {
     expect(payload.pid).toBe(999999);
   });
 
+  it("includes the pid when enable fails and --id is present", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      throw new TypeError("fetch failed");
+    }));
+    const { executeCli } = await importCli({ JM_STATE_DIR: tempDir });
+    const result = await executeCli(["mock", "enable", "--pid", String(process.pid), "--id", "rule-a"]);
+    const payload = JSON.parse(result.output);
+    expect(payload.error.code).toBe("mock_agent_unreachable");
+    expect(payload.pid).toBe(process.pid);
+  });
+
   it("reports an alive pid without an agent as mock_agent_unreachable", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => {
       throw new TypeError("fetch failed");

@@ -231,7 +231,7 @@ Agent 只监听 `127.0.0.1`，没有鉴权，面向本机使用。
 | `JRUNMOCK_PORT` / `JM_MOCK_PORT` | 请求的控制端口；`0` 或未设置时使用按 pid 计算的默认值 |
 | `JRUNMOCK_WEB_PORT` / `JM_WEB_PORT` | Web 控制台端口，默认 `18680` |
 | `JRUNMOCK_STATE_DIR` / `JM_STATE_DIR` | 状态目录，默认 `~/.jrunmock`。如果已经存在 `~/.jmock` 且还没有 `~/.jrunmock`，则沿用旧目录 |
-| `JRUNMOCK_JAVA_PATH` / `JM_JAVA_PATH` | 显式指定的 `java` 可执行文件。设置后 attach 始终使用它。如果目标进程是纯 JRE（没有 `tools.jar`，也没有 `jdk.attach`），否则会回退到 `JAVA_HOME` 或 `PATH` 中的 JDK |
+| `JRUNMOCK_JAVA_PATH` / `JM_JAVA_PATH` | 显式指定的 `java` 可执行文件。设置后 attach 始终使用它。未设置时，如果目标进程是纯 JRE（没有 `tools.jar`，也没有 `jdk.attach`），则回退到 `JAVA_HOME` 或 `PATH` 中的 JDK |
 | `JRUNMOCK_ATTACH_TIMEOUT_SECONDS` / `JM_ATTACH_TIMEOUT_SECONDS` | attach 等待时间，默认 120 秒 |
 | `JRUNMOCK_PLUGIN_DIR` / `JM_PLUGIN_DIR` | 插件目录：Agent 用 jar，命令行用 `.js` 模块 |
 | `JRUNMOCK_PLUGIN_JAR` / `JM_PLUGIN_JAR` | 命令行 attach 时显式指定的插件 jar |
