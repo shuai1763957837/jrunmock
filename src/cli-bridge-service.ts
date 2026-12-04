@@ -1,5 +1,7 @@
 import http from "node:http";
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 import { URL } from "node:url";
 
 export interface CliBridgeOptions {
@@ -63,6 +65,87 @@ export function parseCommand(command: string): { file: string; args: string[] } 
   return { file, args };
 }
 
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+function hostnameOf(value: string): string {
+  const trimmed = value.trim().toLowerCase();
+  if (trimmed.startsWith("[")) {
+    const end = trimmed.indexOf("]");
+    return end >= 0 ? trimmed.slice(0, end + 1) : trimmed;
+  }
+  return trimmed.split(":")[0];
+}
+
+/** DNS rebinding guard: Host must be a loopback name. A missing Host is rejected. */
+export function bridgeHostAllowed(hostHeader: string | undefined): boolean {
+  if (!hostHeader) {
+    return false;
+  }
+  return LOOPBACK_HOSTS.has(hostnameOf(hostHeader));
+}
+
+/** CSRF guard: a browser cross-site request sends Origin. Java clients (HttpURLConnection) omit it, so a missing Origin is allowed. */
+export function bridgeOriginAllowed(originHeader: string | undefined): boolean {
+  if (originHeader == null || originHeader.trim() === "") {
+    return true;
+  }
+  try {
+    const origin = new URL(originHeader.trim());
+    if (origin.protocol !== "http:" && origin.protocol !== "https:") {
+      return false;
+    }
+    const hostname = origin.hostname.toLowerCase();
+    return LOOPBACK_HOSTS.has(hostname) || hostname === "::1";
+  } catch {
+    return false;
+  }
+}
+
+/** CSRF guard: only application/json is accepted, so a browser text/plain simple request cannot run a command. */
+export function bridgeContentTypeAllowed(contentType: string | undefined): boolean {
+  if (!contentType) {
+    return false;
+  }
+  const mediaType = contentType.split(";")[0].trim().toLowerCase();
+  return mediaType === "application/json";
+}
+
+function headerValue(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+/**
+ * On Windows, execFile cannot run .cmd/.bat directly and needs a shell, but a shell also
+ * interprets metacharacters such as & and |. Enable the shell only when the target is
+ * actually a .cmd/.bat. .exe, and PATH names that resolve to .exe, run directly.
+ */
+export function needsWindowsShell(file: string, platform: NodeJS.Platform = process.platform): boolean {
+  if (platform !== "win32") {
+    return false;
+  }
+  const ext = path.extname(file).toLowerCase();
+  if (ext === ".cmd" || ext === ".bat") {
+    return true;
+  }
+  if (ext) {
+    return false;
+  }
+  if (path.isAbsolute(file) || file.includes("\\") || file.includes("/")) {
+    return !(fs.existsSync(`${file}.exe`) || fs.existsSync(`${file}.com`));
+  }
+  const located = spawnSync("where", [file], { encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+  if (located.status !== 0) {
+    return true;
+  }
+  const matches = (located.stdout ?? "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const first = matches[0];
+  if (!first) {
+    return true;
+  }
+  const firstExt = path.extname(first).toLowerCase();
+  return firstExt === ".cmd" || firstExt === ".bat";
+}
+
 function readBody(req: http.IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
@@ -124,7 +207,7 @@ async function handleCliExec(
     timeout: execTimeout,
     maxBuffer: 10 * 1024 * 1024,
     windowsHide: true,
-    shell: process.platform === "win32",
+    shell: needsWindowsShell(file),
   };
 
   try {
@@ -186,6 +269,19 @@ export function startCliBridge(options?: CliBridgeOptions): Promise<CliBridgeHan
     if (req.method !== "POST") {
       res.writeHead(405, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ ok: false, exitCode: -1, error: "method not allowed" }));
+      return;
+    }
+
+    if (!bridgeHostAllowed(headerValue(req.headers.host))) {
+      jsonResponse(res, 403, { ok: false, exitCode: -1, error: "Host header is not allowed" });
+      return;
+    }
+    if (!bridgeOriginAllowed(headerValue(req.headers.origin))) {
+      jsonResponse(res, 403, { ok: false, exitCode: -1, error: "Origin header is not allowed" });
+      return;
+    }
+    if (!bridgeContentTypeAllowed(headerValue(req.headers["content-type"]))) {
+      jsonResponse(res, 415, { ok: false, exitCode: -1, error: "Content-Type must be application/json" });
       return;
     }
 

@@ -56,11 +56,14 @@ The skill then checks for `jrunmock` and, when the command is missing or `jrunmo
 List local JVMs, then attach to one pid. Later commands must pass the same `--pid`; jrunmock does not remember the last target.
 
 ```bash
+jrunmock --version
 jrunmock list
 jrunmock mock attach --pid 12345 --script-dir ./scripts
 jrunmock mock list --pid 12345
 jrunmock mock reload --pid 12345
 ```
+
+`jrunmock --version`, `-v`, `-V`, and `version` print the version from this package's `package.json`.
 
 `--script-dir` is required on attach. Every rule file in that directory must use the `.mock.json` suffix.
 
@@ -203,6 +206,14 @@ Starting the process with `-javaagent` also installs a capture so the context ca
 
 `jrunmock bridge` starts only the CLI bridge (default `127.0.0.1:37042`). `cli` rules in `.mock.json` can POST to `/cli-exec` to run a local command.
 
+The bridge binds `127.0.0.1` only and checks three things on `POST /cli-exec`, so a browser cannot use CSRF or DNS rebinding to run a local command:
+
+- `Host` must be `127.0.0.1`, `localhost`, or `[::1]`. A missing Host is rejected.
+- `Origin` must be absent (Java clients do not send it) or a loopback origin. Any other origin is HTTP 403.
+- `Content-Type` must be `application/json`. A browser simple type such as `text/plain` is HTTP 415.
+
+On Windows, the bridge uses a shell only when the command is a `.cmd` or `.bat` file. `.exe` commands run directly.
+
 ## Plugins
 
 Implement `io.jrunmock.spi.JrunmockPlugin` and declare it in `META-INF/services/io.jrunmock.spi.JrunmockPlugin`. A plugin can register extra forward modes, type matchers, and HTTP routes. The agent loads jars from the `plugins` / `pluginDir` agent arguments, `JRUNMOCK_PLUGIN_DIR`, a `plugins/` directory or `jrunmock-plugin-*.jar` next to the agent jar, and `ServiceLoader` on the agent classpath.
@@ -220,7 +231,7 @@ The CLI also loads JavaScript modules from `JRUNMOCK_PLUGIN_DIR` and `dist/plugi
 | `JRUNMOCK_PORT` / `JM_MOCK_PORT` | Requested control port; `0` or unset uses the pid-derived default |
 | `JRUNMOCK_WEB_PORT` / `JM_WEB_PORT` | Web console port, default `18680` |
 | `JRUNMOCK_STATE_DIR` / `JM_STATE_DIR` | State directory, default `~/.jrunmock`. If `~/.jmock` exists and `~/.jrunmock` does not, the legacy directory is used |
-| `JRUNMOCK_JAVA_PATH` / `JM_JAVA_PATH` | Explicit `java` executable |
+| `JRUNMOCK_JAVA_PATH` / `JM_JAVA_PATH` | Explicit `java` executable. When set, attach always uses it. When unset, a pure-JRE target (no `tools.jar` and no `jdk.attach`) falls back to a JDK from `JAVA_HOME` or `PATH` |
 | `JRUNMOCK_ATTACH_TIMEOUT_SECONDS` / `JM_ATTACH_TIMEOUT_SECONDS` | Attach wait, default 120 seconds |
 | `JRUNMOCK_PLUGIN_DIR` / `JM_PLUGIN_DIR` | Directory of plugin jars (agent) or `.js` modules (CLI) |
 | `JRUNMOCK_PLUGIN_JAR` / `JM_PLUGIN_JAR` | Explicit plugin jar for CLI attach |

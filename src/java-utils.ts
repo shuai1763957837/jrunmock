@@ -175,19 +175,103 @@ function normalizeListedMainClass(mainClass: string, launchClassResolver: (jarPa
   return launchClassResolver(trimmed) ?? trimmed;
 }
 
-export function resolveAttachJavaPath(pid?: number | null): string | null {
-  const configured = resolveConfiguredJavaPath();
-  if (configured) {
-    return configured;
+/**
+ * Whether a java executable can launch the attach launcher.
+ * The launcher needs com.sun.tools.attach.VirtualMachine. JDK 8 ships that class in
+ * lib/tools.jar; JDK 9+ ships it in the jdk.attach module. A pure JRE (JDK 8 JRE, or a
+ * jlink runtime without jdk.attach) has neither, and launching with it throws
+ * ClassNotFoundException.
+ */
+export function javaSupportsAttach(javaPath: string): boolean {
+  if (!javaPath || !fs.existsSync(javaPath)) {
+    return false;
   }
-  if (pid != null) {
-    const processCommand = readProcessCommandLine(pid);
-    const processJava = extractJavaPathFromCommandLine(processCommand ?? "");
-    if (processJava) {
-      return processJava;
+  if (resolveToolsJar(javaPath)) {
+    return true;
+  }
+  try {
+    const completed = spawnSync(javaPath, ["--list-modules"], {
+      encoding: ENCODING,
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+      timeout: 5000,
+    });
+    if (completed.status === 0) {
+      const output = `${completed.stdout ?? ""}\n${completed.stderr ?? ""}`;
+      return /^jdk\.attach(@|\s|$)/m.test(output);
+    }
+  } catch {
+    // fall through to the version-based guess
+  }
+  // --list-modules is unavailable (JDK 8 has no such option): a JDK 8 tree without tools.jar is a pure JRE.
+  const version = detectJavaVersion(javaPath);
+  if (version && version.startsWith("1.")) {
+    return false;
+  }
+  // If version detection fails, keep the previous behavior and do not reject the candidate.
+  return true;
+}
+
+function samePath(a: string | null, b: string | null): boolean {
+  if (!a || !b) {
+    return false;
+  }
+  const normalize = (value: string) => (isWindows() ? path.resolve(value).toLowerCase() : path.resolve(value));
+  return normalize(a) === normalize(b);
+}
+
+export type AttachJavaCandidates = {
+  configured: string | null;
+  processJava: string | null;
+  javaHome: string | null;
+  pathJava: string | null;
+};
+
+/**
+ * Pure selection (unit-tested):
+ * 1. An explicit configured path always wins.
+ * 2. Use the target process java when it can attach.
+ * 3. When the target java is a pure JRE, fall back to a JDK from JAVA_HOME, then PATH.
+ * 4. If none can attach, keep the old order so the launcher reports the failure.
+ */
+export function selectAttachJava(
+  candidates: AttachJavaCandidates,
+  supportsAttach: (javaPath: string) => boolean = javaSupportsAttach,
+): string | null {
+  if (candidates.configured) {
+    return candidates.configured;
+  }
+  const { processJava } = candidates;
+  if (processJava && supportsAttach(processJava)) {
+    return processJava;
+  }
+  for (const candidate of [candidates.javaHome, candidates.pathJava]) {
+    if (candidate && !samePath(candidate, processJava) && supportsAttach(candidate)) {
+      return candidate;
     }
   }
-  return discoverEnvironment().java_path ?? null;
+  return processJava ?? candidates.javaHome ?? candidates.pathJava ?? null;
+}
+
+/**
+ * Choose the java used to launch the attach launcher:
+ * 1. JRUNMOCK_JAVA_PATH / JM_JAVA_PATH always wins when set (the caller named it).
+ * 2. The target process java, when it can attach.
+ * 3. When the target java is a pure JRE, a JDK from JAVA_HOME, then PATH.
+ * 4. If no attach-capable JDK is found, the old order, and the launcher reports the error.
+ */
+export function resolveAttachJavaPath(pid?: number | null): string | null {
+  let processJava: string | null = null;
+  if (pid != null) {
+    const processCommand = readProcessCommandLine(pid);
+    processJava = extractJavaPathFromCommandLine(processCommand ?? "");
+  }
+  return selectAttachJava({
+    configured: resolveConfiguredJavaPath(),
+    processJava,
+    javaHome: resolveJavaFromJavaHome(),
+    pathJava: whichBinary("java"),
+  });
 }
 
 /**

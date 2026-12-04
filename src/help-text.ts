@@ -111,6 +111,7 @@ const OVERVIEW_HELP = [
   "- help 输出终端文本，使用 jrunmock --help 或 jrunmock <命令> --help 查看",
   "- attach/localcall 前确保 `java`、`jps` 在 PATH 中可用",
   "- mock agent 兼容目标 JDK 8-21",
+  "- jrunmock --version（或 -v / -V / version）输出版本号",
 ].join("\n");
 
 const LIST_HELP = [
@@ -145,7 +146,7 @@ const LOCALCALL_HELP = [
   "",
   "注意:",
   "- 没有插件时，带 domain 或专用 forward.mode 的规则会在加载时明确失败，不会静默忽略。",
-  "- 状态目录默认 ~/.jrunmock。",
+  "- 状态目录默认 ~/.jrunmock；仅当旧目录 ~/.jmock 存在且 ~/.jrunmock 不存在时沿用 ~/.jmock（JRUNMOCK_STATE_DIR / JM_STATE_DIR 可覆盖）。",
 ].join("\n");
 
 const WEB_HELP = [
@@ -173,6 +174,10 @@ const BRIDGE_HELP = [
   "说明:",
   "- POST /cli-exec 在本机执行命令并返回 stdout，供 mock-agent 内 cli 类 mock 规则与 IDEA 插件回调。",
   "- 前台常驻：Ctrl+C 或 SIGTERM 退出。jrunmock web 已顺带启动时无需单独执行。",
+  "- 只绑定 127.0.0.1。Host 必须是 127.0.0.1 / localhost / [::1]（缺失也拒绝）。",
+  "- Origin 缺失（Java 客户端不带）或为本机回环地址才放行，其他来源返回 403。",
+  "- Content-Type 必须是 application/json，text/plain 等浏览器简单请求返回 415。",
+  "- Windows 上只有目标命令是 .cmd / .bat 时才经 shell 执行，.exe 直接执行。",
 ].join("\n");
 
 export const HELP_TEXTS: Record<HelpTopic, string> = {

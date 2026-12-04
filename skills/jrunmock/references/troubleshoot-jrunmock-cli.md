@@ -24,6 +24,8 @@ When `JRUNMOCK_AGENT_JAR` or `JM_MOCK_AGENT_JAR` is set and the file is missing,
 
 `Failed to launch mock agent` and `Timed out waiting for mock agent` mean the launcher started and the control port did not become healthy. The error names the launcher log. Check the pid, the jar, and the script directory. The suggested next action is `Check target pid, mock agent jar path, and mock script directory.`
 
+Attach checks `--script-dir` and the pid before it launches. A path that is missing or not a directory is `script_dir_not_found` and does not write a status file. A pid that is not running is `pid_not_found`. When the target JVM is a pure JRE (no `tools.jar` and no `jdk.attach`), attach uses a JDK from `JAVA_HOME` or `PATH` unless `JRUNMOCK_JAVA_PATH` / `JM_JAVA_PATH` is set. A launcher log that names `ClassNotFoundException: com.sun.tools.attach.VirtualMachine` is `attach_java_unsupported`; point `JRUNMOCK_JAVA_PATH` at a full JDK.
+
 ## `jrunmock` built, but not on `PATH`
 
 Inside the checkout, `node dist/cli.js --help` exiting 0 means the build is fine and the link is not. Run `npm link` again from that checkout. On `EACCES` or `EPERM`:

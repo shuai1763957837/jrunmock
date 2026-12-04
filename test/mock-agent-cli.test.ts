@@ -19,6 +19,8 @@ vi.mock("../src/java-utils", async () => {
   return {
     ...actual,
     resolveAttachJavaPath: vi.fn(() => "java"),
+    // Fixture pids such as 1234 are not live processes; let the pre-launch pid check pass.
+    pidExists: vi.fn(() => true),
   };
 });
 

@@ -41,7 +41,7 @@ npm test
 - 脚本超时线程池保持无界队列；`cancel(true)` 只保证调用按时返回，不保证后台脚本已停止。
 - mockReply 会话规则对当前线程和下游新建线程生效；`clear()` 后当前线程、已继承的子线程都不再命中，且 `SCRIPT_MODE` 关闭。
 - mockReply 按方法真实返回类型造值；抛异常走 `MockRuntime.createThrowable`，不再反射私有方法。
-- `/enable`、`/disable`、`/delete` 写入脚本目录 `.jmock-rule-state.json`，`/reload` 后仍然生效；磁盘 `.mock.json` 不被 `/delete` 删除。`~/.jmock/mock-agent-<pid>.json` 仍只保存 attach 状态。
+- `/enable`、`/disable`、`/delete` 写入脚本目录 `.jmock-rule-state.json`，`/reload` 后仍然生效；磁盘 `.mock.json` 不被 `/delete` 删除。`~/.jrunmock/mock-agent-<pid>.json` 仍只保存 attach 状态（仅当旧目录 `~/.jmock` 存在且 `~/.jrunmock` 不存在时沿用 `~/.jmock`）。
 - `when` 支持 `&&` / `||` 与括号组合；`whenAll` / `whenAny` 为 JSON 扩展字段。MVEL 脚本变量表含 `instance` / `self`。
 - `jrunmock localcall enable --channel` 必须由调用方提供 `--class-name` 与 `--method`，不再写死某个 Producer。
 - agent jar 优先 `JM_MOCK_AGENT_JAR`，其次打包的 `mock-agent/target/jrunmock-agent.jar`，最后才是未跟踪的 `vendor/jrunmock-agent/jrunmock-agent.jar`。
