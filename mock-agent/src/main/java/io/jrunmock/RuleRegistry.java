@@ -80,7 +80,7 @@ public final class RuleRegistry {
                 continue;
             }
             if (rule.isForward()) {
-                if (matchesForward(rule, className, method)) {
+                if (matchesForward(rule, className, method, parameterTypes)) {
                     matches.add(rule);
                 }
             } else {
@@ -95,17 +95,20 @@ public final class RuleRegistry {
         return matches;
     }
 
-    private boolean matchesForward(MockRule rule, String className, String method) {
+    private boolean matchesForward(MockRule rule, String className, String method, String[] parameterTypes) {
         if (isInfrastructureMethod(method) || isCglibInternalMethod(method)) {
             return false;
         }
-        // saturn-direct rules target a specific className+method (pointcut moved to the
-        // producer class); match exactly without relying on TypeMatchCache (domain/pointcut).
+        // Class-bound forward rules use the same signature match as mock rules.
+        // An omitted parameterTypes list matches only the no-arg method.
         if (rule.getClassName() != null) {
             if (!rule.getClassName().equals(className)) {
                 return false;
             }
-            return rule.getMethod() != null && rule.getMethod().equals(method);
+            if (rule.getMethod() == null || !rule.getMethod().equals(method)) {
+                return false;
+            }
+            return sameParameters(rule.getParameterTypes(), parameterTypes);
         }
         TypeMatchCache cache = this.typeMatchCache;
         TypeMatchCache.Entry entry = cache != null ? cache.find(className, rule.getId()) : null;

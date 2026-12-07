@@ -50,6 +50,33 @@ class WhenMatcherTest {
         }
     }
 
+    static class ParentProbe {
+        private final String channel;
+
+        ParentProbe(String channel) {
+            this.channel = channel;
+        }
+    }
+
+    static final class ChildProbe extends ParentProbe {
+        ChildProbe(String channel) {
+            super(channel);
+        }
+    }
+
+    static final class FlagProbe {
+        public boolean isActive() {
+            return true;
+        }
+    }
+
+    @Test
+    void readsInheritedFieldsAndBooleanIsGetters() {
+        assertTrue(WhenMatcher.matches("instance.channel == 'orders'", new Object[0], new ChildProbe("orders")));
+        assertFalse(WhenMatcher.matches("instance.channel == 'billing'", new Object[0], new ChildProbe("orders")));
+        assertTrue(WhenMatcher.matches("instance.active == true", new Object[0], new FlagProbe()));
+    }
+
     @Test
     void composesInstanceAtomsWithArgs() {
         Probe probe = new Probe("orders");

@@ -40,7 +40,7 @@ const MOCK_HELP = [
   "- parameterTypes 语法上可省略；有参或重载方法必须按实际签名填写",
   "- v1 精确匹配 className + method + parameterTypes",
   "- maxHits 为正整数；达到命中上限后放行原方法；未配置时本地 mock 不限次",
-  "- 当前只增强非 void 方法，不 mock JDK bootstrap 类",
+  "- void 方法也可以 mock：throws 会抛出配置的异常，returns 会跳过原方法体。不 mock JDK bootstrap 类（java.*、javax.* 等）",
   "",
   "示例 .mock.json:",
   "```json",

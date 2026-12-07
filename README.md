@@ -148,7 +148,7 @@ The agent does not instrument JDK bootstrap classes (`java.*`, `javax.*`, and si
 
 ## HTTP control plane
 
-The agent listens on `127.0.0.1` only, with no authentication. It is meant for the local machine.
+The agent listens on `127.0.0.1` only, with no authentication. It is meant for the local machine. `Host` must be `127.0.0.1`, `localhost`, or `[::1]` (a missing Host is rejected). `Origin`, when present, must be a loopback origin. A `POST` that sends `Content-Type` must use `application/json`; clients that omit `Content-Type`, including `jrunmock mock reset`, still work. These checks stop a browser page from calling the control plane through DNS rebinding or a cross-site POST.
 
 | Method | Path | Role |
 | --- | --- | --- |

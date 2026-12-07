@@ -259,6 +259,61 @@ class ForwardE2ETest {
         assertNotNull(cache.find(proxyName, "rule-1"));
     }
 
+    @Test
+    void classNameForwardMatchesOnlyTheDeclaredParameterTypes() {
+        ForwardSpec spec = new ForwardSpec("127.0.0.1", 1, 1000, "throw", "bean", "invoke", null, null);
+        MockRule stringGreet = new MockRule(
+                "fwd-string",
+                "com.example.Client",
+                "greet",
+                Collections.singletonList("java.lang.String"),
+                "",
+                null,
+                null,
+                null,
+                null,
+                spec,
+                null,
+                null,
+                true,
+                0,
+                MockRule.UNLIMITED_MAX_HITS);
+        MockRule noArgPing = new MockRule(
+                "fwd-ping",
+                "com.example.Client",
+                "ping",
+                Collections.<String>emptyList(),
+                "",
+                null,
+                null,
+                null,
+                null,
+                spec,
+                null,
+                null,
+                true,
+                0,
+                MockRule.UNLIMITED_MAX_HITS);
+        RuleRegistry registry = new RuleRegistry();
+        registry.replace(Arrays.asList(stringGreet, noArgPing));
+
+        assertEquals(1, registry.candidates("com.example.Client", "greet", new String[]{"java.lang.String"}).size());
+        assertEquals(0, registry.candidates("com.example.Client", "greet", new String[]{"int"}).size());
+        assertEquals(0, registry.candidates("com.example.Client", "greet", new String[0]).size());
+        assertEquals(1, registry.candidates("com.example.Client", "ping", new String[0]).size());
+        assertEquals(0, registry.candidates("com.example.Client", "ping", new String[]{"java.lang.String"}).size());
+
+        MockRule domainRule = new MockRule("fwd-domain", null, null,
+                Collections.<String>emptyList(), "", null, null, null,
+                "test-domain", spec, true, 0, 0);
+        RuleRegistry domainRegistry = new RuleRegistry();
+        domainRegistry.replace(Collections.singletonList(domainRule));
+        TypeMatchCache cache = new TypeMatchCache();
+        cache.put("com.example.Client", "fwd-domain", "com.example.Client", "test-domain");
+        domainRegistry.setTypeMatchCache(cache);
+        assertEquals(1, domainRegistry.candidates("com.example.Client", "greet", new String[]{"java.lang.String"}).size());
+    }
+
     // ── Test 6: Infrastructure methods not forwarded (validates Fix 3.3) ──
 
     @Test

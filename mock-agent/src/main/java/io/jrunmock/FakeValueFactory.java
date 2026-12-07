@@ -84,9 +84,13 @@ final class FakeValueFactory {
             return scalar(raw, String.valueOf(tree));
         }
         Map<?, ?> fields = (Map<?, ?>) tree;
+        String key = MAPPER.writeValueAsString(fields);
         Map<String, Object> cached = BEAN_CACHE.get(raw);
         if (cached != null) {
-            return cached.get(MAPPER.writeValueAsString(fields));
+            Object hit = cached.get(key);
+            if (hit != null) {
+                return hit;
+            }
         }
         Object instance;
         if (raw.isInterface() || Modifier.isAbstract(raw.getModifiers())) {
@@ -102,10 +106,22 @@ final class FakeValueFactory {
                         classLoader));
             }
         }
-        Map<String, Object> byKey = new ConcurrentHashMap<String, Object>();
-        byKey.put(MAPPER.writeValueAsString(fields), instance);
-        BEAN_CACHE.put(raw, byKey);
-        return instance;
+        return remember(raw, key, instance);
+    }
+
+    private static Object remember(Class<?> raw, String key, Object instance) {
+        Map<String, Object> cached = BEAN_CACHE.get(raw);
+        if (cached == null) {
+            Map<String, Object> created = new ConcurrentHashMap<String, Object>();
+            created.put(key, instance);
+            Map<String, Object> raced = BEAN_CACHE.putIfAbsent(raw, created);
+            if (raced == null) {
+                return instance;
+            }
+            cached = raced;
+        }
+        Object previous = cached.putIfAbsent(key, instance);
+        return previous == null ? instance : previous;
     }
 
     private static Object collection(Type type, Class<?> raw, Object tree, ClassLoader classLoader) throws Exception {

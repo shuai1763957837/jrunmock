@@ -148,7 +148,7 @@ Agent 不会插桩 JDK 引导类（`java.*`、`javax.*` 等）。void 方法也�
 
 ## HTTP 控制面
 
-Agent 只监听 `127.0.0.1`，没有鉴权，面向本机使用。
+Agent 只监听 `127.0.0.1`，没有鉴权，面向本机使用。`Host` 必须是 `127.0.0.1`、`localhost` 或 `[::1]`（缺少 Host 会被拒绝）。如果带了 `Origin`，它必须是回环地址。带 `Content-Type` 的 `POST` 必须是 `application/json`；不带 `Content-Type` 的客户端（包括 `jrunmock mock reset`）仍然可用。这些检查用来阻止浏览器页面通过 DNS 重绑定或跨站 POST 调用控制面。
 
 | 方法 | 路径 | 作用 |
 | --- | --- | --- |
