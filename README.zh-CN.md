@@ -4,11 +4,7 @@
 
 面向本地调试和自动化的运行时 JVM mock：对正在运行的 JDK 8–21 进程 attach，或用 `-javaagent` 启动，再加载 `.mock.json` 规则。
 
-<p align="center">
-  <img src="docs/demo.gif" alt="无声 8 秒宣传片开头：jrunmock list、mock attach，以及在正在运行的 JVM 上 mock reload。" width="360">
-</p>
-
-命令行工具是 `jrunmock`，Agent 是 `jrunmock-agent.jar`（包名 `io.jrunmock`，基于 Byte Buddy）。本仓库使用 MIT 许可证。同一段无声宣传片的 16 秒版本在 [docs/demo.mp4](docs/demo.mp4)。
+命令行工具是 `jrunmock`，Agent 是 `jrunmock-agent.jar`（包名 `io.jrunmock`，基于 Byte Buddy）。本仓库使用 MIT 许可证。
 
 特定中间件的转发能力不在核心里。如果需要额外的规则类型或控制面接口，请安装 jrunmock 插件，详见 [docs/plugins.md](docs/plugins.md)。
 
