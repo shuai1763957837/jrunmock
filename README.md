@@ -4,11 +4,7 @@ English | [中文](README.zh-CN.md)
 
 Runtime JVM mock for local debugging and automation: attach to a running JDK 8–21 process, or start it with `-javaagent`, and load `.mock.json` rules.
 
-<p align="center">
-  <img src="docs/demo.gif" alt="Silent eleven-second promo: failed local debug, then jrunmock list, mock attach, and mock reload on a running JVM." width="360">
-</p>
-
-The CLI is `jrunmock`; the agent is `jrunmock-agent.jar` (`io.jrunmock`, Byte Buddy). This repository is licensed under the MIT License. A longer silent cut of the same promo is [docs/demo.mp4](docs/demo.mp4).
+The CLI is `jrunmock`; the agent is `jrunmock-agent.jar` (`io.jrunmock`, Byte Buddy). This repository is licensed under the MIT License.
 
 Middleware-specific forwarding is not built into the core. Install a jrunmock plugin if you need extra rule kinds or control-plane routes; see [docs/plugins.md](docs/plugins.md).
 
