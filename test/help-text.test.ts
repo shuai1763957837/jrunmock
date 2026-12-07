@@ -34,6 +34,8 @@ describe("help-text", () => {
     expect(result.output).toContain('"id": "pricing-return"');
     expect(result.output).toContain('"returns": {');
     expect(result.output).toContain('"throws": {');
+    expect(result.output).toContain("void 方法也可以 mock");
+    expect(result.output).not.toContain("只增强非 void");
 
     const attachResult = await executeCli(["mock", "attach", "--help"]);
     expect(attachResult.exitCode).toBe(0);

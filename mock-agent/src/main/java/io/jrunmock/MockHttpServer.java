@@ -7,13 +7,16 @@ import com.sun.net.httpserver.HttpServer;
 import io.jrunmock.spi.HttpEndpointExtension;
 import io.jrunmock.spi.PluginHost;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,22 +70,30 @@ final class MockHttpServer {
         route("/reload", "POST", new HandlerAction() {
             @Override
             public Object handle(HttpExchange exchange) throws Exception {
-                Map<String, Object> body = new LinkedHashMap<String, Object>();
+                Map<String, Object> body;
                 try {
-                    body = readJson(exchange);
-                } catch (Exception emptyBody) {
-                    JrunmockAgent.debug("reload without json body: " + emptyBody.getMessage());
+                    body = readReloadBody(exchange);
+                } catch (IllegalArgumentException invalid) {
+                    return new ResponseEnvelope(HttpURLConnection.HTTP_BAD_REQUEST,
+                            errorBody("invalid_request", invalid.getMessage()));
                 }
-                // 不覆盖就重载 attach 时的目录；覆盖后后续 reload/状态文件都指向新目录，
-                // 便于一个 agent 按场景切换规则集（如整目录的 tag 级全 mock）
+                // 不覆盖就重载 attach 时的目录。scriptDir 只在新目录加载成功后切换，
+                // 失败时保留上一次的目录和规则。
+                Path target = MockHttpServer.this.scriptDir;
                 Object rawDir = body.get("scriptDir");
                 if (rawDir instanceof String && !((String) rawDir).trim().isEmpty()) {
-                    MockHttpServer.this.scriptDir = java.nio.file.Paths.get(((String) rawDir).trim());
+                    try {
+                        target = Paths.get(((String) rawDir).trim());
+                    } catch (InvalidPathException invalid) {
+                        return new ResponseEnvelope(HttpURLConnection.HTTP_BAD_REQUEST,
+                                errorBody("invalid_request", "scriptDir is not a valid path"));
+                    }
                 }
-                RuleLoadResult result = MockHttpServer.this.ruleLoader.load(MockHttpServer.this.scriptDir);
+                RuleLoadResult result = MockHttpServer.this.ruleLoader.load(target);
                 if (!result.isValid()) {
                     return error(HttpURLConnection.HTTP_BAD_REQUEST, "invalid_rules", result.getErrors());
                 }
+                MockHttpServer.this.scriptDir = target;
                 int count = MockHttpServer.this.registry.replace(result.getRules());
                 MockHttpServer.this.metrics.retainRuleIds(MockHttpServer.this.registry.ruleIds());
                 RetransformResult rt = JrunmockAgent.notifyRulesChanged();
@@ -210,8 +221,21 @@ final class MockHttpServer {
             @Override
             public void handle(HttpExchange exchange) throws IOException {
                 try {
+                    if (!LoopbackGuard.hostAllowed(exchange.getRequestHeaders().getFirst("Host"))) {
+                        write(exchange, HttpURLConnection.HTTP_FORBIDDEN, errorBody("forbidden", "Host header is not allowed"));
+                        return;
+                    }
+                    if (!LoopbackGuard.originAllowed(exchange.getRequestHeaders().getFirst("Origin"))) {
+                        write(exchange, HttpURLConnection.HTTP_FORBIDDEN, errorBody("forbidden", "Origin header is not allowed"));
+                        return;
+                    }
                     if (!method.equals(exchange.getRequestMethod())) {
                         write(exchange, HttpURLConnection.HTTP_BAD_METHOD, errorBody("method_not_allowed", "Expected " + method));
+                        return;
+                    }
+                    if (!LoopbackGuard.contentTypeAllowed(method, exchange.getRequestHeaders().getFirst("Content-type"))) {
+                        write(exchange, HttpURLConnection.HTTP_UNSUPPORTED_TYPE,
+                                errorBody("unsupported_media_type", "Content-Type must be application/json"));
                         return;
                     }
                     Object body = action.handle(exchange);
@@ -265,6 +289,44 @@ final class MockHttpServer {
             return new LinkedHashMap<String, Object>();
         }
         return objectMapper.readValue(input, Map.class);
+    }
+
+    /**
+     * An empty reload body reloads the current directory. A non-empty body must
+     * be a JSON object; malformed JSON is not treated as "no body".
+     */
+    private Map<String, Object> readReloadBody(HttpExchange exchange) throws IOException {
+        String raw = readBodyText(exchange);
+        if (raw.trim().isEmpty()) {
+            return new LinkedHashMap<String, Object>();
+        }
+        try {
+            Object parsed = objectMapper.readValue(raw, Map.class);
+            if (!(parsed instanceof Map)) {
+                throw new IllegalArgumentException("reload body must be a JSON object");
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> body = (Map<String, Object>) parsed;
+            return body;
+        } catch (IllegalArgumentException invalid) {
+            throw invalid;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("reload body must be a JSON object");
+        }
+    }
+
+    private static String readBodyText(HttpExchange exchange) throws IOException {
+        InputStream input = exchange.getRequestBody();
+        if (input == null) {
+            return "";
+        }
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        byte[] buffer = new byte[4096];
+        int read;
+        while ((read = input.read(buffer)) >= 0) {
+            output.write(buffer, 0, read);
+        }
+        return new String(output.toByteArray(), StandardCharsets.UTF_8);
     }
 
     private interface HandlerAction {

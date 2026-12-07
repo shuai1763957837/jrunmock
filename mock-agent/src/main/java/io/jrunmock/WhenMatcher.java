@@ -150,19 +150,41 @@ public final class WhenMatcher {
         return String.valueOf(lit.value).equals(String.valueOf(actual));
     }
 
+    private static final Object NO_ACCESSOR = new Object();
+
     private static Object readField(Object instance, String fieldName) {
-        try {
-            String getter = "get" + Character.toUpperCase(fieldName.charAt(0)) + fieldName.substring(1);
-            Method getterMethod = instance.getClass().getMethod(getter);
-            return getterMethod.invoke(instance);
-        } catch (NoSuchMethodException ignored) {
-        } catch (Exception e) {
+        if (fieldName == null || fieldName.isEmpty()) {
             return null;
         }
+        String suffix = Character.toUpperCase(fieldName.charAt(0)) + fieldName.substring(1);
+        Object viaGetter = invokeNoArg(instance, "get" + suffix);
+        if (viaGetter != NO_ACCESSOR) {
+            return viaGetter;
+        }
+        viaGetter = invokeNoArg(instance, "is" + suffix);
+        if (viaGetter != NO_ACCESSOR) {
+            return viaGetter;
+        }
+        for (Class<?> type = instance.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
+            try {
+                Field field = type.getDeclaredField(fieldName);
+                field.setAccessible(true);
+                return field.get(instance);
+            } catch (NoSuchFieldException ignored) {
+                // keep walking; the field may be declared on a superclass
+            } catch (Exception e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private static Object invokeNoArg(Object instance, String name) {
         try {
-            Field field = instance.getClass().getDeclaredField(fieldName);
-            field.setAccessible(true);
-            return field.get(instance);
+            Method method = instance.getClass().getMethod(name);
+            return method.invoke(instance);
+        } catch (NoSuchMethodException ignored) {
+            return NO_ACCESSOR;
         } catch (Exception e) {
             return null;
         }
