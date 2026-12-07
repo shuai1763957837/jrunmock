@@ -2,7 +2,13 @@
 
 English | [中文](README.zh-CN.md)
 
-Runtime JVM mock for local debugging and automation. The CLI is `jrunmock`; the agent is `jrunmock-agent.jar` (`io.jrunmock`, Byte Buddy). Load JSON `.mock.json` rules into a running process with attach or `-javaagent`. The target JVM can be JDK 8 through 21. This repository is licensed under the MIT License.
+Runtime JVM mock for local debugging and automation: attach to a running JDK 8–21 process, or start it with `-javaagent`, and load `.mock.json` rules.
+
+<p align="center">
+  <img src="docs/demo.gif" alt="Silent eight-second promo opening: jrunmock list, mock attach, and mock reload on a running JVM." width="360">
+</p>
+
+The CLI is `jrunmock`; the agent is `jrunmock-agent.jar` (`io.jrunmock`, Byte Buddy). This repository is licensed under the MIT License. A longer silent cut of the same promo is [docs/demo.mp4](docs/demo.mp4).
 
 Middleware-specific forwarding is not built into the core. Install a jrunmock plugin if you need extra rule kinds or control-plane routes; see [docs/plugins.md](docs/plugins.md).
 
@@ -24,7 +30,7 @@ npm run build
 npm link
 ```
 
-`npm run build` (and `npm install`, via the `prepare` script) packages `mock-agent/target/jrunmock-agent.jar` and compiles the CLI to `dist/cli.js`. You can also run the CLI as `node dist/cli.js`.
+`npm run build` (and `npm install`, via the `prepare` script) packages `mock-agent/target/jrunmock-agent.jar` and compiles the CLI to `dist/cli.js`. You can also run the CLI as `node dist/cli.js`. `npm pack` runs that same build through the `prepack` script and writes a local tarball; the package is still not on the npm registry.
 
 Build only the agent:
 
@@ -53,21 +59,20 @@ The skill then checks for `jrunmock` and, when the command is missing or `jrunmo
 
 ## Quick start
 
-List local JVMs, then attach to one pid. Later commands must pass the same `--pid`; jrunmock does not remember the last target.
+About two minutes once `jrunmock` is on your PATH. The CLI is not published to the npm registry yet, so [build from source](#build-from-source) first. jrunmock does not remember the last target, so every command after you pick a process must pass the same `--pid`.
+
+1. Check the CLI, then list local JVMs and copy a pid.
 
 ```bash
 jrunmock --version
 jrunmock list
-jrunmock mock attach --pid 12345 --script-dir ./scripts
-jrunmock mock list --pid 12345
-jrunmock mock reload --pid 12345
 ```
 
 `jrunmock --version`, `-v`, `-V`, and `version` print the version from this package's `package.json`.
 
-`--script-dir` is required on attach. Every rule file in that directory must use the `.mock.json` suffix.
+2. Put rules in a directory. Every rule file must use the `.mock.json` suffix. Save the example below as `scripts/echo.mock.json`; that directory is what you pass to `--script-dir`. This class is illustrative — use the class the target process actually runs.
 
-Minimal rule (this example class is illustrative):
+Minimal rule:
 
 ```json
 [
@@ -91,6 +96,19 @@ Minimal rule (this example class is illustrative):
     }
   }
 ]
+```
+
+3. Attach that directory, then list the rules loaded in the process. `--script-dir` is required on attach.
+
+```bash
+jrunmock mock attach --pid 12345 --script-dir ./scripts
+jrunmock mock list --pid 12345
+```
+
+4. After you edit a rule on disk, reload the same pid. The target JVM stays up.
+
+```bash
+jrunmock mock reload --pid 12345
 ```
 
 `returns`, `throws`, and `script` (MVEL) are mutually exclusive with each other and with `cli` / `forward`. Use `script` when the result has to be computed:
