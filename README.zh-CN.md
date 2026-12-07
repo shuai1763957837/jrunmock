@@ -2,7 +2,13 @@
 
 [English](README.md) | 中文
 
-面向本地调试和自动化的运行时 JVM mock。命令行工具是 `jrunmock`，Agent 是 `jrunmock-agent.jar`（包名 `io.jrunmock`，基于 Byte Buddy）。通过 attach 或 `-javaagent`，把 JSON 格式的 `.mock.json` 规则加载到正在运行的进程里。目标 JVM 支持 JDK 8 到 21。本仓库使用 MIT 许可证。
+面向本地调试和自动化的运行时 JVM mock：对正在运行的 JDK 8–21 进程 attach，或用 `-javaagent` 启动，再加载 `.mock.json` 规则。
+
+<p align="center">
+  <img src="docs/demo.gif" alt="无声 8 秒宣传片开头：jrunmock list、mock attach，以及在正在运行的 JVM 上 mock reload。" width="360">
+</p>
+
+命令行工具是 `jrunmock`，Agent 是 `jrunmock-agent.jar`（包名 `io.jrunmock`，基于 Byte Buddy）。本仓库使用 MIT 许可证。同一段无声宣传片的 16 秒版本在 [docs/demo.mp4](docs/demo.mp4)。
 
 特定中间件的转发能力不在核心里。如果需要额外的规则类型或控制面接口，请安装 jrunmock 插件，详见 [docs/plugins.md](docs/plugins.md)。
 
@@ -24,7 +30,7 @@ npm run build
 npm link
 ```
 
-`npm run build`（以及 `npm install` 触发的 `prepare` 脚本）会打包 `mock-agent/target/jrunmock-agent.jar`，并把命令行编译到 `dist/cli.js`。也可以用 `node dist/cli.js` 直接运行。
+`npm run build`（以及 `npm install` 触发的 `prepare` 脚本）会打包 `mock-agent/target/jrunmock-agent.jar`，并把命令行编译到 `dist/cli.js`。也可以用 `node dist/cli.js` 直接运行。`npm pack` 会通过 `prepack` 跑同一套构建并写出本地 tarball；这个包仍然没有发布到 npm。
 
 只构建 Agent：
 
@@ -53,21 +59,20 @@ skill 会先检查本机有没有可用的 `jrunmock`。命令不存在或 `jrun
 
 ## 快速开始
 
-先列出本机 JVM，再 attach 到其中一个 pid。之后的命令必须带上同一个 `--pid`；jrunmock 不会记住上一次的目标进程。
+`jrunmock` 已经在 PATH 里之后，下面大约两分钟。命令行还没有发布到 npm，请先按 [从源码构建](#从源码构建) 编译。jrunmock 不会记住上一次的目标进程，选定进程之后的每条命令都要带同一个 `--pid`。
+
+1. 检查命令行，再列出本机 JVM，抄下一个 pid。
 
 ```bash
 jrunmock --version
 jrunmock list
-jrunmock mock attach --pid 12345 --script-dir ./scripts
-jrunmock mock list --pid 12345
-jrunmock mock reload --pid 12345
 ```
 
 `jrunmock --version`、`-v`、`-V` 和 `version` 会打印本包 `package.json` 里的版本号。
 
-attach 时必须指定 `--script-dir`。该目录里的规则文件都必须以 `.mock.json` 结尾。
+2. 把规则放进一个目录。规则文件都必须以 `.mock.json` 结尾。把下面的示例存成 `scripts/echo.mock.json`，这个目录就是传给 `--script-dir` 的目录。类名只是示意，请改成目标进程真正运行的类。
 
-最小规则示例（这里的类名只是示意）：
+最小规则示例：
 
 ```json
 [
@@ -91,6 +96,19 @@ attach 时必须指定 `--script-dir`。该目录里的规则文件都必须以 
     }
   }
 ]
+```
+
+3. attach 这个目录，再列出进程里已加载的规则。attach 时必须指定 `--script-dir`。
+
+```bash
+jrunmock mock attach --pid 12345 --script-dir ./scripts
+jrunmock mock list --pid 12345
+```
+
+4. 在磁盘上改完规则后，对同一个 pid 执行 reload。目标 JVM 不用重启。
+
+```bash
+jrunmock mock reload --pid 12345
 ```
 
 `returns`、`throws` 和 `script`（MVEL）彼此互斥，也和 `cli` / `forward` 互斥。需要计算返回值时用 `script`：
